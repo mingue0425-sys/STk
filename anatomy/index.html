@@ -3,705 +3,156 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>인체 구조 탐색기 — 골격 · 신경 · 인대</title>
+<title>격투기 인체 구조 · 부상 추적 (3D)</title>
 <style>
-:root{
-  --bg:#0d131a;--panel:#141c26;--panel2:#1a2431;--line:#263548;--txt:#e8eef5;--mut:#92a2b5;
-  --bone:#e8dfc8;--nerve:#ffd84a;--lig:#4cc9f0;--sel:#ff4f8b;
-}
+:root{--bg:#0d131a;--panel:#141c26;--panel2:#1a2431;--line:#263548;--txt:#e8eef5;--mut:#92a2b5;
+  --bone:#d6cbae;--nerve:#ffd84a;--lig:#4cc9f0;--sel:#ff4f8b;--l1:#ffc83d;--l2:#ff8a1f;--l3:#ff2d2d;--acc:#5b9bff}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--txt);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;display:flex;flex-direction:column;min-height:100vh}
-button,input{font:inherit;color:inherit}
-header{display:flex;align-items:baseline;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:-.01em}
-header span{color:var(--mut);font-size:12px}
-.app{flex:1;display:grid;grid-template-columns:300px minmax(0,1fr) 330px;min-height:0;height:calc(100vh - 45px)}
+body{background:var(--bg);color:var(--txt);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex:none}
+header h1{font-size:15px;margin:0;font-weight:700;white-space:nowrap}
+header h1 small{display:block;color:var(--mut);font-weight:400;font-size:11px}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tab{background:none;border:1px solid transparent;border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--mut);white-space:nowrap;font-weight:600}
+.tab:hover{background:var(--panel2)}
+.tab.on{background:#1f3350;color:#fff;border-color:#34527d}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:310px minmax(0,1fr) 350px}
 aside{background:var(--panel);overflow:auto;min-height:0}
 #left{border-right:1px solid var(--line);display:flex;flex-direction:column}
-#right{border-left:1px solid var(--line);padding:16px}
-.sec{padding:12px 14px;border-bottom:1px solid var(--line)}
-.sec h3{margin:0 0 8px;font-size:11px;letter-spacing:.08em;color:var(--mut);font-weight:600;text-transform:uppercase}
-.lay{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer;user-select:none}
-.lay:hover{background:var(--panel2)}
-.lay input{position:absolute;opacity:0;pointer-events:none}
-.sw{width:14px;height:14px;border-radius:4px;border:2px solid var(--c);background:transparent;flex:none;transition:background .15s}
-.lay input:checked + .sw{background:var(--c)}
-.lay input:focus-visible + .sw{outline:2px solid #fff;outline-offset:2px}
-.lay b{font-weight:600}
-.lay small{color:var(--mut);margin-left:auto}
-.modes{display:flex;gap:6px;margin:8px 0 2px}.modes button{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:5px 0;font-size:12px;cursor:pointer}.modes button:hover{border-color:#5b7ea6}
-.row{display:flex;align-items:center;gap:10px;padding:4px 8px;color:var(--mut);font-size:12px}
-.row input[type=range]{flex:1;accent-color:var(--bone)}
-.row label{display:flex;gap:8px;align-items:center;cursor:pointer}
-#q{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
-#q:focus{border-color:#5b7ea6}
+#right{border-left:1px solid var(--line);padding:14px 16px 24px}
+.sec{padding:10px 12px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 8px;font-size:11px;letter-spacing:.08em;color:var(--mut);font-weight:600}
+.srch{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
+.srch:focus{border-color:#5b7ea6}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--txt)}
+.chip:hover{border-color:#5b7ea6}.chip.on{background:#1f3350;border-color:var(--acc)}
 #list{overflow:auto;flex:1;min-height:120px;padding:4px 6px 16px}
 .grp{font-size:11px;color:var(--mut);letter-spacing:.06em;padding:10px 8px 4px;display:flex;align-items:center;gap:8px}
 .grp i{width:8px;height:8px;border-radius:50%;background:var(--c)}
-.it{display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:5px 8px;cursor:pointer}
+.it{display:flex;align-items:baseline;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:6px 8px;cursor:pointer}
 .it:hover{background:var(--panel2)}
 .it.on{background:#2a1a25;outline:1px solid var(--sel)}
-.it em{font-style:normal;color:var(--mut);font-size:11px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.it em{font-style:normal;color:var(--mut);font-size:11px;margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+.it .sub{display:block;color:var(--mut);font-size:11.5px;line-height:1.35;margin-top:1px}
 .empty{color:var(--mut);padding:10px 8px;font-size:13px}
-#stagewrap{position:relative;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 40%,#16212d 0,#0d131a 70%)}
-#stage{position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
-#stage.drag{cursor:grabbing}
-svg{width:100%;height:100%;display:block}
-.chips{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2;pointer-events:none}
-.chip{pointer-events:auto;background:rgba(20,28,38,.88);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;backdrop-filter:blur(4px)}
-.chip:hover{border-color:#5b7ea6}
-.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;z-index:2}
-.zoom button{width:40px;height:36px;white-space:nowrap;padding:0;border-radius:10px;border:1px solid var(--line);background:rgba(20,28,38,.9);cursor:pointer;font-size:18px;line-height:1}
-.zoom button:hover{border-color:#5b7ea6}
-.legend{position:absolute;left:10px;bottom:10px;z-index:2;font-size:11px;color:var(--mut);background:rgba(20,28,38,.85);border:1px solid var(--line);border-radius:10px;padding:6px 10px;pointer-events:none;display:flex;flex-direction:column;gap:2px}
-.legend svg{width:26px;height:6px;display:inline-block;vertical-align:middle;margin-right:6px}
-#tip{position:fixed;z-index:50;pointer-events:none;background:#000c;border:1px solid var(--line);color:#fff;border-radius:6px;padding:3px 8px;font-size:12px;display:none;white-space:nowrap}
-/* info card */
-.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;color:#10151b;background:var(--c)}
+/* stage */
+#stagewrap{position:relative;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 35%,#1a2736 0,#0d131a 72%);overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+.ov{position:absolute;z-index:2;display:flex;gap:6px;flex-wrap:wrap}
+.ov.tl{left:10px;top:10px;right:60px}.ov.tr{right:10px;top:10px;flex-direction:column}.ov.bl{left:10px;bottom:10px;right:10px;align-items:center}
+.pill{background:rgba(20,28,38,.9);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;backdrop-filter:blur(4px);display:flex;align-items:center;gap:6px;user-select:none}
+.pill:hover{border-color:#5b7ea6}
+.pill input{position:absolute;opacity:0;pointer-events:none}
+.pill .sw{width:10px;height:10px;border-radius:3px;border:2px solid var(--c);background:var(--c)}
+.pill input:not(:checked)+.sw{background:transparent}
+.sq{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:rgba(20,28,38,.9);cursor:pointer;font-size:18px;line-height:1;padding:0}
+.sq:hover{border-color:#5b7ea6}
+.slider{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);background:rgba(20,28,38,.9);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.slider input{width:90px;accent-color:var(--bone)}
+#tip{position:fixed;z-index:50;pointer-events:none;background:#000d;border:1px solid var(--line);color:#fff;border-radius:6px;padding:3px 8px;font-size:12px;display:none;white-space:nowrap}
+#posebar{position:absolute;z-index:2;left:50%;transform:translateX(-50%);bottom:52px;background:rgba(20,28,38,.92);border:1px solid var(--line);border-radius:12px;padding:6px 12px;font-size:12px;display:none;gap:12px;align-items:center;white-space:nowrap;max-width:94%}
+#posebar b{font-size:13px}
+.lv{display:inline-flex;align-items:center;gap:4px;color:var(--mut)}
+.lv i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.warnbar{background:#3a1d20;border:1px solid #7a2c35;color:#ffd6d9;border-radius:8px;padding:8px 10px;font-size:12.5px;margin:10px 0}
+/* info */
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;color:#10151b;background:var(--c,#aab)}
 .badge.bone{--c:var(--bone)}.badge.nerve{--c:var(--nerve)}.badge.lig{--c:var(--lig)}
-#right h2{margin:10px 0 0;font-size:22px;letter-spacing:-.02em;line-height:1.25}
+#right h2{margin:8px 0 0;font-size:20px;letter-spacing:-.02em;line-height:1.3}
+#right h4{margin:16px 0 6px;font-size:12px;color:var(--mut);letter-spacing:.05em}
 .en{color:var(--mut);font-size:13px;margin-top:2px}
-.reg{color:var(--mut);font-size:12px;margin-top:8px}
-.desc{margin:12px 0;font-size:14px;line-height:1.65}
-.note{background:var(--panel2);border-left:3px solid var(--c,#5b7ea6);border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.6;margin:10px 0}
+.reg{color:var(--mut);font-size:12px;margin-top:6px}
+.desc{margin:10px 0;font-size:13.5px;line-height:1.65}
+.note{background:var(--panel2);border-left:3px solid var(--c,#5b7ea6);border-radius:6px;padding:9px 12px;font-size:13px;line-height:1.6;margin:10px 0}
 .note b{display:block;font-size:11px;letter-spacing:.06em;color:var(--mut);margin-bottom:2px}
-.rel{margin-top:12px;font-size:12px;color:var(--mut)}
-.rel button{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin:4px 6px 0 0;cursor:pointer;font-size:12px}
-.rel button:hover{border-color:var(--sel)}
-.hint p{color:var(--mut);margin:8px 0}
-.hint li{color:var(--mut);margin:4px 0}
-.disc{margin-top:22px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--mut);line-height:1.6}
-/* svg styling */
-svg .s{--c:#e8dfc8;--o:#6b6350;--hole:#111922;transition:opacity .2s;cursor:pointer}
-svg .s.nerve{--c:#ffd84a;--o:#4d3c00}
-svg .s.lig{--c:#4cc9f0;--o:#062f47}
-svg .s.sel{--c:var(--sel);--o:#5c0b28;filter:drop-shadow(0 0 5px rgba(255,79,139,.95))}
-svg .s:hover:not(.sel){filter:brightness(1.3)}
-svg.has-sel .s:not(.sel){opacity:.18}
-svg .s.bone{opacity:var(--bone-op,1)}
-svg.has-sel .s.bone:not(.sel){opacity:calc(var(--bone-op,1)*.18)}
-svg .s.bone.sel{opacity:1}
-svg.hide-bone .s.bone,svg.hide-nerve .s.nerve,svg.hide-lig .s.lig,svg.hide-sil #sil{display:none}
-.o line,.o path,.o circle,.o ellipse,.o rect{stroke:var(--o)}
-.o circle,.o ellipse,.o rect,.o path.fl{fill:var(--o)}
-.o line,.o path.st{fill:none}
-.o circle,.o ellipse,.o rect{stroke:none}
-.o path.fl{stroke:var(--o);stroke-linejoin:round}
-.f line,.f path.st{stroke:var(--c);fill:none}
-.f circle,.f ellipse,.f rect,.f path.fl{fill:var(--c);stroke:none}
-line,path.st{stroke-linecap:round;stroke-linejoin:round}
-.hl *{fill:var(--hole);stroke:none}
-.hit{fill:none;stroke:transparent;stroke-width:11;pointer-events:stroke}
-#sil .o *{--o:#3a4d63}
-#sil .f *{--c:#18222e}
+.note.red{--c:#ff5a5a;background:#2a171b}
+.note.ok{--c:#59c98a}
+.rel button,.go{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin:4px 6px 0 0;cursor:pointer;font-size:12px}
+.rel button:hover,.go:hover{border-color:var(--sel)}
+.stl{list-style:none;margin:0;padding:0}
+.stl li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid #1d2a3a;font-size:12.5px;cursor:pointer}
+.stl li:hover{background:var(--panel2)}
+.stl .dot{flex:none;width:10px;height:10px;border-radius:3px;margin-top:5px}
+.stl .why{color:var(--mut)}
+.hint p,.hint li{color:var(--mut);margin:6px 0}
+.disc{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--mut);line-height:1.6}
+.tagrow{margin-top:6px}.tag{display:inline-block;background:#182436;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:11px;color:var(--mut);margin:2px 4px 0 0}
+/* log form */
+.form{padding:10px 12px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.form label{font-size:11px;color:var(--mut);display:grid;gap:3px}
+.form input,.form select,.form textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;outline:none;width:100%}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:#5b7ea6}
+.form .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;background:var(--bg);border:0;padding:6px 0;cursor:pointer;border-right:1px solid var(--line);font-size:12px}
+.seg button:last-child{border-right:0}.seg button.on{background:#1f3350;color:#fff}
+.btn{background:#2a64b8;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600;color:#fff}
+.btn:hover{background:#3274d4}.btn.sec2{background:var(--panel2);border:1px solid var(--line);color:var(--txt);font-weight:500}
+.btn.sm{padding:3px 9px;font-size:12px}
+.log{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.log:hover{background:var(--panel2)}.log.on{background:#2a1a25}
+.log .t{display:flex;gap:8px;align-items:center}.log .t b{font-size:13.5px}
+.sev{width:10px;height:10px;border-radius:50%;flex:none}
+.st{font-size:11px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--mut)}
+.st.acute{color:#ff8a8a;border-color:#7a2c35}.st.recovering{color:#ffc83d;border-color:#7a6320}.st.returning{color:#6fc3ff;border-color:#265d8a}.st.healed{color:#59c98a;border-color:#255f43}
+.log .m{color:var(--mut);font-size:12px;margin-top:2px}
+.log .row{display:flex;gap:6px;margin-top:6px;align-items:center}
+.log select{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 4px;font-size:12px}
+.io textarea{height:80px;font-size:11px;font-family:ui-monospace,monospace}
 @media (max-width:980px){
-  body{min-height:100vh}
-  .app{display:flex;flex-direction:column;height:auto;min-height:auto;flex:none}
+  html,body{height:auto}body{min-height:100vh}
+  header{flex-wrap:wrap;gap:6px}
+  .tabs{width:100%}.tab{flex:1;padding:6px 2px;font-size:12px}
+  .app{display:flex;flex-direction:column;min-height:auto}
   aside{overflow:visible;flex:none}
-  #stagewrap{height:62vh;flex:none;order:1}
+  #stagewrap{height:60vh;flex:none;order:1}
   #right{order:2;border-left:0;border-top:1px solid var(--line)}
   #left{order:3;border-right:0;border-top:1px solid var(--line)}
   #list{max-height:55vh;flex:none}
-  .legend{display:none}
-  .chips{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;scrollbar-width:none}
-  .chip{flex:none}
+  .ov.tl{right:56px}
+  #posebar{bottom:46px;font-size:11px}
 }
 </style>
 </head>
 <body>
-<header><h1>인체 구조 탐색기</h1><span>골격 · 신경 · 인대 — 앞모습 교육용 개략도</span></header>
+<header>
+  <h1>격투기 인체 구조 · 부상 추적<small>3D 골격 · 신경 · 인대</small></h1>
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-tab="anat">① 해부 탐색</button>
+    <button class="tab" data-tab="pose">② 동작별 자세</button>
+    <button class="tab" data-tab="guide">③ 부상 사전</button>
+    <button class="tab" data-tab="log">④ 내 부상 기록</button>
+  </nav>
+</header>
 <div class="app">
-  <aside id="left">
-    <div class="sec">
-      <h3>표시할 층</h3>
-      <label class="lay" style="--c:var(--bone)"><input type="checkbox" id="t-bone" checked><span class="sw"></span><b>골격</b><small id="n-bone"></small></label>
-      <label class="lay" style="--c:var(--lig)"><input type="checkbox" id="t-lig" checked><span class="sw"></span><b>인대</b><small id="n-lig"></small></label>
-      <label class="lay" style="--c:var(--nerve)"><input type="checkbox" id="t-nerve" checked><span class="sw"></span><b>신경</b><small id="n-nerve"></small></label>
-      <div class="modes" id="modes"><button data-m="all">전부</button><button data-m="bone">골격만</button><button data-m="lig">인대만</button><button data-m="nerve">신경만</button></div>
-      <div class="row" style="margin-top:6px"><span>골격 투명도</span><input type="range" id="bop" min="10" max="100" value="100" aria-label="골격 투명도"></div>
-      <div class="row"><label><input type="checkbox" id="t-sil" checked> 몸 윤곽 보기</label></div>
-    </div>
-    <div class="sec">
-      <h3>이름으로 찾기</h3>
-      <input id="q" type="search" placeholder="예: 정중신경, 십자인대, 대퇴골…" autocomplete="off">
-    </div>
-    <div id="list"></div>
-  </aside>
-
+  <aside id="left"></aside>
   <div id="stagewrap">
-    <div class="chips" id="chips"></div>
-    <div id="stage"></div>
-    <div class="legend">
-      <span><svg viewBox="0 0 26 6"><line x1="1" y1="3" x2="25" y2="3" stroke="#ffd84a" stroke-width="2.4" stroke-linecap="round"/></svg>신경</span>
-      <span><svg viewBox="0 0 26 6"><line x1="1" y1="3" x2="25" y2="3" stroke="#ffd84a" stroke-width="2.4" stroke-dasharray="4 3"/></svg>점선: 뼈·근육 뒤쪽(뒷면)을 지남</span>
+    <canvas id="c"></canvas>
+    <div class="ov tl" id="views">
+      <button class="pill" data-v="front">앞</button><button class="pill" data-v="back">뒤</button>
+      <button class="pill" data-v="left">왼쪽 옆</button><button class="pill" data-v="right">오른쪽 옆</button><button class="pill" data-v="top">위</button>
     </div>
-    <div class="zoom"><button id="zin" aria-label="확대">+</button><button id="zout" aria-label="축소">−</button><button id="zfit" aria-label="전체 보기" style="font-size:12px">전체</button></div>
+    <div class="ov tr"><button class="sq" id="zin" aria-label="확대">+</button><button class="sq" id="zout" aria-label="축소">−</button><button class="sq" id="zfit" aria-label="전체 보기" style="font-size:11px">전체</button></div>
+    <div id="posebar"></div>
+    <div class="ov bl" id="layers">
+      <label class="pill" style="--c:var(--bone)"><input type="checkbox" id="t-bone" checked><span class="sw"></span>골격</label>
+      <label class="pill" style="--c:var(--lig)"><input type="checkbox" id="t-lig" checked><span class="sw"></span>인대</label>
+      <label class="pill" style="--c:var(--nerve)"><input type="checkbox" id="t-nerve" checked><span class="sw"></span>신경</label>
+      <label class="pill" style="--c:#7d9bbd"><input type="checkbox" id="t-skin" checked><span class="sw"></span>몸 윤곽</label>
+      <span class="slider">골격 투명도<input type="range" id="bop" min="8" max="100" value="100" aria-label="골격 투명도"></span>
+    </div>
   </div>
-
-  <aside id="right"><div id="info"></div></aside>
+  <aside id="right"></aside>
 </div>
 <div id="tip"></div>
-
-<script>
-"use strict";
-/* ============================================================
-   그리기 도우미  (좌표: 화면 오른쪽 = 사람의 왼쪽을 기준으로 정의하고 좌우 대칭 복제)
-   ============================================================ */
-const L=(x1,y1,x2,y2,w)=>({t:'l',a:[x1,y1,x2,y2],w});
-const C=(x,y,r)=>({t:'c',a:[x,y,r]});
-const E=(x,y,rx,ry,rot=0)=>({t:'e',a:[x,y,rx,ry,rot]});
-const R=(x,y,w,h,rx=2)=>({t:'r',a:[x,y,w,h,rx]});
-const P=d=>({t:'p',d});
-const S=(d,w,dash)=>({t:'s',d,w,dash});
-const G=(x,y,rx,ry,w)=>({t:'g',a:[x,y,rx,ry],w});
-const H=p=>({...p,hole:true});
-const part=(prims,o={})=>({prims,...o});
-const HT='translate(316 496) rotate(-3) scale(.82)';   // 손 좌표계
-const FT='';                                            // 발은 직접 좌표
-
-function primHTML(p,o,ow,ws=1){
-  const dash=p.dash?' style="stroke-dasharray:5 3.5;stroke-linecap:butt"':'';
-  const e=o?ow:0;
-  switch(p.t){
-    case 'l': return `<line x1="${p.a[0]}" y1="${p.a[1]}" x2="${p.a[2]}" y2="${p.a[3]}" stroke-width="${p.w*ws+2*e}"${dash}/>`;
-    case 's': return `<path class="st" d="${p.d}" stroke-width="${p.w*ws+2*e}"${dash}/>`;
-    case 'g': return `<ellipse class="st" cx="${p.a[0]}" cy="${p.a[1]}" rx="${p.a[2]}" ry="${p.a[3]}" stroke-width="${p.w*ws+2*e}" style="fill:none;stroke:${o?'var(--o)':'var(--c)'}"/>`;
-    case 'c': return `<circle cx="${p.a[0]}" cy="${p.a[1]}" r="${p.a[2]+e}"/>`;
-    case 'e': {const [x,y,rx,ry,rot]=p.a;return `<ellipse cx="${x}" cy="${y}" rx="${rx+e}" ry="${ry+e}"${rot?` transform="rotate(${rot} ${x} ${y})"`:''}/>`}
-    case 'r': {const [x,y,w,h,rx]=p.a;return `<rect x="${x-e}" y="${y-e}" width="${w+2*e}" height="${h+2*e}" rx="${rx+e}"/>`}
-    case 'p': return `<path class="fl" d="${p.d}"${o?` stroke-width="${2*ow}"`:''}/>`;
-  }
-  return '';
-}
-function hitHTML(p){
-  if(p.t==='l') return `<line class="hit" x1="${p.a[0]}" y1="${p.a[1]}" x2="${p.a[2]}" y2="${p.a[3]}"/>`;
-  if(p.t==='s') return `<path class="hit" d="${p.d}"/>`;
-  return '';
-}
-function partHTML(pt,layer,ow,ws){
-  const norm=pt.prims.filter(p=>!p.hole), holes=pt.prims.filter(p=>p.hole);
-  let h=`<g class="o">${norm.map(p=>primHTML(p,true,ow,ws)).join('')}</g><g class="f">${norm.map(p=>primHTML(p,false,ow,ws)).join('')}</g>`;
-  if(holes.length) h+=`<g class="hl">${holes.map(p=>primHTML(p,false,0)).join('')}</g>`;
-  if(layer!=='bone'&&!pt.nohit) h+=norm.map(hitHTML).join('');
-  const attrs=(pt.tf?` transform="${pt.tf}"`:'')+(pt.op!=null?` opacity="${pt.op}"`:'');
-  return attrs?`<g${attrs}>${h}</g>`:h;
-}
-
-/* ============================================================
-   구조물 정의
-   ============================================================ */
-const STRUCT=[];
-function D(layer,id,ko,en,region,desc,note,parts,o={}){
-  STRUCT.push({layer,id,ko,en,region,desc,note,parts,rel:o.rel||[],mid:!!o.mid});
-}
-const REG=['머리·목','척추','가슴','어깨·팔','손','골반·고관절','다리·무릎','발'];
-
-/* ---------- 갈비뼈 기하 ---------- */
-const RIBW=[32,46,56,62,67,70,72,71,68,63,52,42];
-const RIBBY=[186,200,216,232,248,264,278,292,304,314,314,322];
-const RIBJX=[24,34,40,44,47,49,50,48,46,42,0,0];
-const RIBJD=[2,6,10,14,18,22,26,24,22,20,0,0];
-const STERN=[178,190,203,216,228,240,251];
-const rib=[];
-(function(){
-  for(let i=0;i<12;i++){
-    const yv=170+10.8*i, bx=200+RIBW[i], by=RIBBY[i], ax=214;
-    let d=`M${ax},${yv} C${ax+(bx-ax)*.55},${yv-6} ${bx},${by-26} ${bx},${by}`;
-    let J=null;
-    if(i<10){
-      J=[200+RIBJX[i], by+RIBJD[i]];
-      d+=` C${bx},${by+8} ${J[0]+12},${J[1]-5} ${J[0]},${J[1]}`;
-    }
-    rib.push({d,J,yv,bx,by});
-  }
-  // 늑연골 끝점
-  rib.forEach((r,i)=>{
-    if(i<7) r.cend=[206,STERN[i]];
-    else if(i<10){const p=rib[i-1]; r.cend=[p.J[0]+(p.cend[0]-p.J[0])*.6, p.J[1]+(p.cend[1]-p.J[1])*.6];}
-  });
-})();
-const lerp=(a,b,t)=>a+(b-a)*t;
-
-/* ============ 골격 ============ */
-// 견갑골(흉곽 뒤) — 먼저 그리고 반투명
-D('bone','scapula','견갑골 (어깨뼈)','Scapula','어깨·팔',
- '등 쪽에 있는 납작한 삼각형 뼈. 앞에서 보면 대부분 갈비뼈 뒤에 가려지고, 바깥쪽의 오구돌기·견봉·관절와만 비친다. 관절와(얕은 소켓)가 상완골 머리를 받아 어깨관절을 만든다.',
- '어깨뼈는 흉곽에 뼈로 붙어 있지 않고 근육으로만 매달려 있어 움직임 범위가 매우 넓다.',
- [part([P('M242,176 L270,178 L277,183 L283,198 L283,214 L266,246 L250,278 L240,262 L237,180 Z'),L(268,178,300,170,8),L(268,184,279,178,6),H(E(283,205,4,9))],{op:.78})],{rel:['humerus','clavicle','gh']});
-
-// 척추
-const cx=200, vs=[];
-D('bone','cspine','경추 (목뼈 C1–C7)','Cervical vertebrae','척추',
- '목을 이루는 7개의 척추뼈. 1번(환추)은 머리뼈를 받치고, 2번(축추)의 치아돌기를 축으로 고개를 좌우로 돌린다. 가로돌기에 있는 구멍으로 뇌로 가는 추골동맥이 지난다.',
- '교통사고 때의 채찍질 손상(편타손상)은 경추 주위 인대와 근육이 과도하게 늘어나 생긴다.',
- [part((()=>{const a=[];const W=[30,18,18,19,20,22,25];for(let k=0;k<7;k++){const y=114+k*8.4;a.push(R(cx-W[k]/2,y-3.4,W[k],6.8,2.4));a.push(L(cx-W[k]/2-7,y,cx+W[k]/2+7,y,2.6));}return a})())],{mid:true,rel:['all','cord']});
-D('bone','tspine','흉추 (등뼈 T1–T12)','Thoracic vertebrae','척추',
- '12개의 척추뼈로 각각 한 쌍의 갈비뼈와 관절을 이룬다. 등이 뒤로 둥글게 굽은 후만 곡선을 만들고, 흉곽이 지지해 주기 때문에 움직임은 적고 안정적이다. 앞모습에서는 흉골과 갈비뼈에 일부 가려진다.',
- '',
- [part((()=>{const a=[];for(let k=0;k<12;k++){const y=170+k*10.8,w=24+k*0.75;a.push(R(cx-w/2,y-4.5,w,9,2.6));}return a})())],{mid:true,rel:['ribs','cord']});
-D('bone','lspine','요추 (허리뼈 L1–L5)','Lumbar vertebrae','척추',
- '5개의 가장 크고 튼튼한 척추뼈로 몸무게 대부분을 받친다. 옆으로 길게 뻗은 가로돌기에 허리 근육이 붙는다.',
- '요추 4–5번, 5번–천골 사이 추간판이 가장 많이 돌출(디스크)되며, 눌린 신경근이 좌골신경통을 만든다.',
- [part((()=>{const a=[];for(let k=0;k<5;k++){const y=302+k*18,w=36+k*.6;a.push(R(cx-w/2,y-7,w,14,3));a.push(L(cx-w/2-15,y,cx+w/2+15,y,4.6));}return a})())],{mid:true,rel:['all','sciatic']});
-D('bone','sacrum','천골 (엉치뼈)','Sacrum','골반·고관절',
- '5개의 천추가 하나로 융합된 삼각형 뼈. 골반의 뒷벽을 이루고 양쪽 천장관절로 장골과 연결된다. 앞쪽 천골공으로 천골신경이 나온다.',
- '',
- [part([P('M178,386 L222,386 L215,406 L207,432 L200,440 L193,432 L185,406 Z'),H(C(192,398,2.2)),H(C(208,398,2.2)),H(C(194,410,2)),H(C(206,410,2))])],{mid:true,rel:['si','sacralplexus']});
-D('bone','coccyx','미골 (꼬리뼈)','Coccyx','골반·고관절','3~5개의 작은 뼈가 융합된 척추의 끝. 앉을 때 체중 일부를 받치고 골반바닥 근육과 인대가 붙는다.','',
- [part([P('M194,440 L206,440 L203,456 L200,460 L197,456 Z')])],{mid:true});
-D('bone','pelvis','관골 (볼기뼈)','Hip bone (ilium · ischium · pubis)','골반·고관절',
- '성인에서는 장골·좌골·치골이 하나로 융합된 큰 뼈. 대퇴골 머리를 받는 절구(관골구)를 만들고, 좌우 관골과 천골이 골반 고리를 이룬다.',
- '골반 고리 골절은 출혈이 많아 응급이다. 앞의 튀어나온 부분(전상장골극)은 피부 위로 만져진다.',
- [part([P('M212,382 C226,366 258,356 280,366 C288,380 278,396 270,404 L258,424 L240,442 L220,424 L214,396 Z'),C(238,440,22),L(234,448,206,466,11),L(206,472,232,484,9),L(236,450,232,484,13),H(E(220,469,7.5,6))])],{rel:['femur','inguinal','iliofem']});
-D('bone','pubicsym','치골결합','Pubic symphysis','골반·고관절','좌우 치골이 섬유연골 원판으로 맞닿는 정중앙 관절. 거의 움직이지 않지만 임신·출산 때 호르몬으로 느슨해져 골반이 넓어진다.','',
- [part([E(200,468,7,5.5)])],{mid:true});
-
-// 흉곽
-D('bone','ribs','갈비뼈 (늑골) 12쌍','Ribs','가슴',
- '1~7번은 늑연골로 흉골에 직접 붙는 진짜갈비뼈, 8~10번은 위쪽 연골에 이어지는 거짓갈비뼈, 11~12번은 앞이 자유로운 뜬갈비뼈. 심장·폐를 보호하고 호흡할 때 들렸다 내려오며 흉곽 부피를 바꾼다.',
- '각 갈비뼈의 아래 홈을 따라 늑간신경과 혈관이 지난다. 외상 때는 가운데쯤의 갈비뼈가 가장 자주 부러진다.',
- [part(rib.map(r=>S(r.d,3.6)))],{rel:['costal','intercostal','sternum']});
-D('bone','costal','늑연골','Costal cartilage','가슴','갈비뼈 앞끝과 흉골을 이어 주는 유리연골. 흉곽이 숨 쉴 때 탄력 있게 움직이도록 해 준다. 이 그림에서는 뼈보다 연한 색으로 표시했다.',
- '늑연골염은 가슴 앞쪽 통증의 흔한 원인이며 대개 심각하지 않지만, 가슴 통증은 다른 원인도 배제해야 한다.',
- [part((()=>{const a=[];rib.forEach((r,i)=>{if(!r.J)return;a.push(S(`M${r.J[0]},${r.J[1]} C${r.J[0]-10},${r.J[1]-3} ${lerp(r.J[0],r.cend[0],.7)},${r.cend[1]+6} ${r.cend[0]},${r.cend[1]}`,3.2));});return a})(),{op:.9})],{rel:['ribs','sternum']});
-D('bone','sternum','흉골 (복장뼈)','Sternum','가슴',
- '가슴 한가운데의 납작한 뼈. 위에서부터 흉골병, 흉골체, 검상돌기로 나뉜다. 쇄골과 1~7번 갈비뼈의 연골이 이어진다.',
- '심폐소생술에서는 흉골 아래쪽 절반을 눌러 압박한다.',
- [part([P('M191,166 L209,166 Q214,170 212,178 L209,189 L191,189 L188,178 Q186,170 191,166 Z'),P('M193,191 L207,191 L206,248 L194,248 Z'),P('M197,250 L203,250 L200,265 Z')],{op:.88})],{mid:true,rel:['costal','sc']});
-D('bone','clavicle','쇄골 (빗장뼈)','Clavicle','어깨·팔',
- '가슴 위쪽에 가로놓인 S자 모양의 뼈. 팔뼈 전체를 몸통에 연결하는 유일한 뼈대 연결부로, 안쪽은 흉골, 바깥쪽은 견봉과 관절한다.',
- '넘어지거나 어깨를 부딪칠 때 가운데 1/3 부분이 가장 흔히 부러진다.',
- [part([S('M208,172 C224,166 240,177 256,172 C272,166 284,161 298,170',7)])],{rel:['sc','ac','cc']});
-
-// 머리
-D('bone','skull','두개골 (뇌두개)','Cranium','머리·목',
- '뇌를 담는 뼈 상자. 전두골·두정골·측두골·후두골·접형골·사골이 봉합선으로 단단히 맞물려 있다. 아래쪽 대후두공으로 뇌와 척수가 이어진다.',
- '',
- [part([E(200,58,38,42)])],{mid:true,rel:['brain','face']});
-D('bone','face','안면골 (얼굴뼈)','Facial bones','머리·목',
- '위턱뼈, 광대뼈, 코뼈, 눈물뼈 등 14개의 뼈가 눈확(안와)과 코안을 이룬다. 부비동(공기가 찬 빈 공간)도 이 뼈들 안에 있다.',
- '눈확 가장자리와 광대뼈는 얼굴 외상에서 골절이 잦다.',
- [part([P('M172,82 Q170,102 181,110 L191,114 L209,114 L219,110 Q230,102 228,82 Q215,92 200,92 Q185,92 172,82 Z'),H(C(186,74,7.5)),H(C(214,74,7.5)),H(P('M197,84 L203,84 L204,94 L196,94 Z'))])],{mid:true,rel:['trigeminal','mandible']});
-D('bone','mandible','하악골 (아래턱뼈)','Mandible','머리·목',
- '얼굴에서 유일하게 움직이는 뼈. 양쪽 측두하악관절(턱관절)로 두개골에 연결되어 씹고 말하는 동작을 만든다.',
- '턱관절 원판이나 근육 문제는 턱 소리와 통증(턱관절장애)의 원인이 된다.',
- [part([S('M173,88 L177,114 Q184,128 200,130 Q216,128 223,114 L227,88',6.5)])],{mid:true,rel:['face','trigeminal']});
-
-// 팔
-D('bone','humerus','상완골 (위팔뼈)','Humerus','어깨·팔',
- '위팔을 이루는 긴 뼈. 위로는 둥근 머리가 어깨 관절와에, 아래로는 척골·요골과 팔꿈치를 이룬다. 양옆으로 튀어나온 내측·외측상과에 아래팔 근육이 붙는다.',
- '상완골 몸통 골절 시 뼈를 감아 도는 요골신경이 함께 다치기 쉽다.',
- [part([C(284,194,14),C(296,189,8),L(289,206,302,338,13),L(292,346,320,346,15),C(290,347,7),C(322,346,6)])],{rel:['radial','axillary','gh','ucl_e']});
-D('bone','radius','요골 (노뼈)','Radius','어깨·팔',
- '아래팔의 엄지 쪽(가쪽) 뼈. 손목관절의 대부분을 이루고, 팔을 뒤집을 때(회내·회외) 척골 둘레를 돈다.',
- '넘어지며 손을 짚을 때 손목 가까운 요골 끝이 부러지는 골절(콜레스 골절)이 매우 흔하다.',
- [part([C(318,363,6.5),L(317,372,326,480,7),C(326,486,8.5),C(334,492,3.5)])],{rel:['annular','iom_arm','radial']});
-D('bone','ulna','척골 (자뼈)','Ulna','어깨·팔',
- '아래팔의 새끼손가락 쪽(안쪽) 뼈. 팔꿈치 관절의 주축을 이루며 팔꿈치 뒤로 튀어나온 부분이 주두(팔꿈치 머리)다.',
- '',
- [part([C(302,366,9.5),L(303,376,304,478,8),C(305,484,6)])],{rel:['ulnar','ucl_e']});
-D('bone','carpals','수근골 (손목뼈)','Carpal bones','손',
- '8개의 작은 뼈가 두 줄로 늘어선다. 몸쪽 줄은 주상골·월상골·삼각골·두상골, 먼쪽 줄은 대능형골·소능형골·유두골·유구골.',
- '주상골은 혈류 공급이 한쪽으로만 와서 골절 후 잘 붙지 않을 수 있다.',
- [part([[9,6],[1,4],[-7,6],[-12,13],[12,15],[5,16],[-2,16],[-8,19]].map(p=>C(p[0],p[1],4.8)),{tf:HT})],{rel:['fr','median']});
-D('bone','metacarpals','중수골 (손허리뼈)','Metacarpal bones','손','손바닥을 이루는 5개의 긴 뼈. 엄지쪽부터 1~5번이라 부른다.','주먹으로 무언가를 칠 때 5번 중수골의 목 부분이 부러지는 ‘권투선수 골절’이 흔하다.',
- [part([L(12,18,24,44,5.6),L(7,22,10,56,5.2),L(1,22,2,60,5.2),L(-5,22,-7,57,5),L(-11,22,-15,50,4.8)],{tf:HT})]);
-D('bone','phalanges_h','수지골 (손가락뼈)','Phalanges (hand)','손','엄지는 2개, 나머지 손가락은 3개씩(기절골·중절골·말절골) 모두 14개. 정교한 손동작의 뼈대다.','',
- [part([L(10,58,12,80,4.4),L(12,83,13,96,3.9),L(13,99,13.5,110,3.5),
-        L(2,62,2.5,87,4.4),L(2.5,90,3,106,3.9),L(3,109,3,121,3.5),
-        L(-7,59,-8.5,82,4.4),L(-8.5,85,-9.5,100,3.9),L(-9.5,103,-10,114,3.5),
-        L(-15,52,-17.5,70,4),L(-17.5,73,-18.5,84,3.6),L(-18.5,87,-19,96,3.3),
-        L(24,47,31,64,4.8),L(32,67,36,81,4.2)],{tf:HT})]);
-
-// 다리
-D('bone','femur','대퇴골 (넓적다리뼈)','Femur','골반·고관절',
- '몸에서 가장 길고 튼튼한 뼈(키의 약 1/4). 위로는 공 모양의 머리가 골반 절구에, 아래로는 두 개의 관절융기가 경골과 무릎관절을 이룬다. 바깥으로 튀어나온 대전자에 엉덩이 근육이 붙는다.',
- '고령자의 대퇴골 목 골절은 낙상의 대표적인 중증 골절이다.',
- [part([C(238,440,16),L(240,444,262,464,12),C(268,460,10),C(252,488,6),L(260,470,229,648,15),C(214,664,14),C(241,664,14)])],{rel:['iliofem','femoral','patella']});
-D('bone','patella','슬개골 (무릎뼈)','Patella','다리·무릎',
- '인체에서 가장 큰 종자뼈(힘줄 안에 생긴 뼈). 대퇴사두근 힘줄 속에 있어 무릎을 펴는 힘의 지렛대 효과를 높인다.',
- '',
- [part([E(228,661,11,12.5)])],{rel:['patellar','femur']});
-D('bone','tibia','경골 (정강뼈)','Tibia','다리·무릎',
- '종아리의 안쪽 굵은 뼈로 체중을 실제로 지탱한다. 앞면(정강이)은 피부 바로 밑에서 만져진다. 아래 끝의 안쪽 돌기가 내측 복사뼈다.',
- '앞면이 얇은 피부로만 덮여 있어 골절 시 뼈가 피부를 뚫는 개방 골절이 상대적으로 잦다.',
- [part([L(211,690,245,690,14),L(226,700,222,822,13),C(229,712,5.5),L(216,820,232,820,18),L(213,824,211,842,11)])],{rel:['mcl','fibula','deltoid']});
-D('bone','fibula','비골 (종아리뼈)','Fibula','다리·무릎',
- '종아리의 바깥쪽 가는 뼈. 체중은 거의 받지 않지만 근육이 붙는 자리이고, 아래 끝(외측 복사뼈)이 발목 바깥쪽을 안정시킨다.',
- '비골 머리 부위는 총비골신경이 피부 가까이 지나가므로 깁스·압박·다리 꼬기에 취약하다.',
- [part([C(246,700,7),L(246,708,244,834,7),C(244,842,8.5)])],{rel:['cfibular','lcl','atfl']});
-D('bone','tarsals','족근골 (발목뼈)','Tarsal bones','발',
- '7개의 뼈: 거골, 종골, 주상골, 입방골, 설상골 3개. 거골이 정강이뼈 아래에서 발목관절을 이루고, 종골은 가장 커서 발뒤꿈치를 이룬다. 발의 아치를 만든다.',
- '',
- [part([E(228,856,13,9),E(242,868,9,12),E(220,870,9,6),E(243,882,8,7),C(214,886,6),C(225,889,6),C(236,890,6)])],{rel:['atfl','deltoid']});
-D('bone','metatarsals','중족골 (발허리뼈)','Metatarsal bones','발','발등을 이루는 5개의 뼈. 보행과 달릴 때 체중을 앞쪽으로 전달한다.','2~3번 중족골은 반복되는 충격에 의한 피로골절(행군골절)이 잘 생긴다.',
- [part([L(214,892,207,913,6.4),L(222,893,218,915,4.8),L(230,893,229,915,4.6),L(238,892,240,914,4.4),L(246,890,250,911,4.2)])]);
-D('bone','phalanges_f','족지골 (발가락뼈)','Phalanges (foot)','발','엄지발가락 2개, 나머지 3개씩 모두 14개. 걸을 때 몸을 앞으로 밀어내는 마지막 지렛대 역할을 한다.','',
- [part([L(207,917,205,930,6),L(205,932,204,941,5.4),
-        ...[[218,3.6],[229,3.5],[240,3.4],[250,3.2]].flatMap(([x,w])=>[L(x,918,x+.3,925,w),L(x+.3,927,x+.6,932,w-.4),L(x+.6,934,x+.9,938,w-.6)])])]);
-
-/* ============ 인대 ============ */
-D('lig','all','전종인대','Anterior longitudinal ligament','척추',
- '척추뼈 몸통과 추간판의 앞면을 따라 두개골 바닥에서 천골까지 이어지는 길고 튼튼한 띠. 척추가 뒤로 과도하게 젖혀지는 것을 막는다.',
- '목이 갑자기 뒤로 젖혀지는 채찍질 손상에서 늘어나거나 찢어질 수 있다.',
- [part([L(200,108,200,396,3.6)],{op:.85})],{mid:true,rel:['cspine','lspine']});
-D('lig','sc','흉쇄관절 인대 · 늑쇄인대','Sternoclavicular & costoclavicular ligaments','어깨·팔','쇄골 안쪽 끝을 흉골과 첫째 갈비뼈 연골에 묶어 둔다. 팔이 몸통에 연결되는 유일한 뼈 관절을 안정시킨다.','',
- [part([L(208,170,216,174,4),L(214,182,222,172,3.4)])],{rel:['clavicle','sternum']});
-D('lig','ac','견쇄인대 (견봉쇄골인대)','Acromioclavicular ligament','어깨·팔','쇄골 바깥 끝과 견봉을 잇는 짧은 인대. 어깨 위쪽 관절의 수평 안정성을 맡는다.','‘어깨 분리’(견쇄관절 탈구)는 이 인대와 오구쇄골인대가 다치는 부상이다.',
- [part([L(290,170,301,173,4.2)])],{rel:['cc','clavicle']});
-D('lig','cc','오구쇄골인대','Coracoclavicular ligament','어깨·팔','오구돌기와 쇄골 아래를 잇는 두 갈래(사방형·원뿔) 인대. 쇄골이 견갑골 위에 고정되도록 수직 안정성을 만든다.','견쇄관절 탈구가 심해지면 이 인대도 파열된다.',
- [part([L(276,182,285,171,3.2),L(271,183,272,171,3.2)])],{rel:['ac','ca']});
-D('lig','ca','오구견봉인대','Coracoacromial ligament','어깨·팔','오구돌기와 견봉을 이어 어깨 위에 ‘지붕’(오구견봉궁)을 만든다. 그 밑으로 회전근개 힘줄이 지난다.','회전근개 힘줄이 이 지붕과 상완골 사이에 끼여 아픈 것이 어깨 충돌증후군이다.',
- [part([S('M278,184 C284,176 290,176 297,174',3.4)])],{rel:['cc','gh']});
-D('lig','gh','어깨 관절낭 · 관절와상완인대','Glenohumeral joint capsule & ligaments','어깨·팔','상완골 머리를 감싸는 관절낭과 그 보강 인대. 접시 같은 얕은 관절와 때문에 어깨는 가장 넓게 움직이지만 가장 잘 빠지는 관절이다.','어깨 탈구가 반복되면 앞쪽 관절낭과 관절순이 손상(방카트 병변)되어 쉽게 재발한다.',
- [part([G(284,198,18,20,3)],{op:.9})],{rel:['humerus','scapula','axillary']});
-D('lig','ucl_e','팔꿈치 내측측부인대','Ulnar collateral ligament (elbow)','어깨·팔','상완골 안쪽 상과에서 척골로 부채꼴로 펼쳐지는 인대. 팔꿈치가 바깥으로 벌어지는 힘을 막는다.','야구 투수에게 흔히 다치며 ‘토미존 수술’은 이 인대를 재건하는 수술이다.',
- [part([L(290,350,299,370,4.4),L(290,350,304,364,3.4)])],{rel:['humerus','ulna','ulnar']});
-D('lig','rcl_e','팔꿈치 외측측부인대','Radial collateral ligament (elbow)','어깨·팔','상완골 바깥 상과에서 윤상인대와 척골로 이어져 팔꿈치가 안쪽으로 꺾이는 것을 막는다.','',
- [part([L(322,350,317,366,4.2),L(322,350,310,368,3.4)])],{rel:['annular','humerus']});
-D('lig','annular','윤상인대','Annular ligament','어깨·팔','요골 머리를 고리처럼 감싸 척골에 붙들어 매면서도 회전은 허용한다.','어린아이 팔을 갑자기 당기면 요골 머리가 이 고리에서 빠지는 ‘팔꿈치 잡아당김 손상’이 생길 수 있다.',
- [part([G(318,365,7,5,2.6)])],{rel:['radius','rcl_e']});
-D('lig','iom_arm','아래팔 골간막','Interosseous membrane (forearm)','어깨·팔','요골과 척골 사이를 메우는 질긴 막. 손목에서 받은 힘을 요골에서 척골로 나눠 전달하고 근육이 붙는 면을 제공한다.','',
- [part([P('M307,384 L316,380 L325,472 L306,470 Z')],{op:.45})],{rel:['radius','ulna']});
-D('lig','fr','굴근지지띠 (횡수근인대)','Flexor retinaculum (transverse carpal ligament)','손','손목 손바닥 쪽을 가로지르며 수근관(손목터널)의 지붕을 만든다. 그 안으로 정중신경과 9개의 손가락 굽힘 힘줄이 지난다.','수근관증후군에서 수근관이 좁아져 정중신경이 눌리며, 수술은 이 띠를 절개해 공간을 넓힌다.',
- [part([S('M-14,18 Q0,12 14,18',5)],{tf:HT})],{rel:['median','carpals']});
-D('lig','inguinal','서혜인대','Inguinal ligament','골반·고관절','전상장골극에서 치골결절까지 이어지는 띠로 배와 허벅지의 경계를 만든다. 그 아래로 대퇴신경·혈관이 다리로 나간다.','서혜부 탈장이 생기는 자리이기도 하다.',
- [part([S('M272,396 C250,410 224,436 208,462',3.6)])],{rel:['femoral','pelvis']});
-D('lig','si','전천장인대','Anterior sacroiliac ligaments','골반·고관절','천골과 장골을 앞쪽에서 이어 주는 짧고 강한 인대. 척추에서 다리로 체중을 전달하는 천장관절을 안정시킨다.','',
- [part([L(214,388,234,383,3.6),L(212,401,232,397,3.6)])],{rel:['sacrum','pelvis']});
-D('lig','iliofem','장대퇴인대 (Y인대)','Iliofemoral ligament','골반·고관절','인체에서 가장 강한 인대. 하전장골극에서 대퇴골 몸통 쪽으로 Y자로 퍼지며 서 있을 때 고관절이 뒤로 젖혀지는 것을 막는다.','이 인대 덕분에 서 있을 때 엉덩이 근육의 힘을 덜 쓸 수 있다.',
- [part([P('M266,408 L258,456 L244,454 Z')],{op:.7}),part([L(266,410,256,452,3.2),L(266,410,244,456,3.2)])],{rel:['femur','pubofem']});
-D('lig','pubofem','치대퇴인대','Pubofemoral ligament','골반·고관절','치골 가지에서 대퇴골 목 아래쪽으로 이어져 다리가 지나치게 벌어지는 것(과외전)을 막는다.','',
- [part([L(220,452,246,465,4.2)])],{rel:['iliofem']});
-D('lig','acl','전방십자인대 (ACL)','Anterior cruciate ligament','다리·무릎','무릎 관절 안쪽에서 대퇴골 바깥쪽 아래와 경골 앞쪽을 연결한다. 정강이뼈가 앞으로 밀리거나 비틀리는 것을 막는다.','갑작스러운 방향 전환·착지에서 파열이 흔하며 ‘뚝’ 하는 소리와 함께 붓는 경우가 많다.',
- [part([L(234,672,223,694,3.8)])],{rel:['pcl','menisci']});
-D('lig','pcl','후방십자인대 (PCL)','Posterior cruciate ligament','다리·무릎','전방십자인대와 X자로 교차하며 정강이뼈가 뒤로 밀리는 것을 막는다. 두 십자인대는 무릎 안정성의 핵심이다.','자동차 사고에서 무릎이 대시보드에 부딪힐 때 흔히 다친다.',
- [part([L(221,672,233,694,3.8)],{op:.9})],{rel:['acl']});
-D('lig','mcl','무릎 내측측부인대 (MCL)','Medial collateral ligament','다리·무릎','무릎 안쪽의 넓은 띠. 무릎이 바깥쪽으로 꺾이는 힘(외반)을 막는다.','무릎 바깥쪽을 맞는 접촉 스포츠에서 다치기 쉽다.',
- [part([L(211,668,215,716,4)])],{rel:['lcl','menisci']});
-D('lig','lcl','무릎 외측측부인대 (LCL)','Lateral collateral ligament','다리·무릎','대퇴골 바깥 상과에서 비골 머리로 이어지는 가는 끈 모양의 인대. 무릎이 안쪽으로 꺾이는 힘(내반)을 막는다.','',
- [part([L(246,669,247,699,3.4)])],{rel:['mcl','fibula']});
-D('lig','patellar','슬개인대','Patellar ligament','다리·무릎','슬개골 끝에서 경골 거친면(경골조면)까지 이어지는 강한 띠. 대퇴사두근의 힘을 정강이로 전달해 무릎을 편다. 무릎 반사 때 두드리는 곳이다.','엄밀히는 대퇴사두근 힘줄의 연장이지만 해부학에서 ‘인대’라고 부른다.',
- [part([L(228,672,229,710,5.4)])],{rel:['patella','tibia']});
-D('lig','menisci','반월상연골 (내측 · 외측)','Menisci','다리·무릎','인대는 아니지만 무릎 인대와 함께 안정성을 만드는 C·O자 모양의 섬유연골 쿠션. 충격을 흡수하고 관절면을 넓혀 준다. 안쪽(C자)과 바깥쪽(O자)이 있다.','무릎이 구부러진 채 비틀릴 때 찢어지기 쉽고, 십자인대 손상과 함께 오는 일이 많다.',
- [part([S('M208,689 Q217,680 225,689',3.4),S('M231,689 Q239,680 247,689',3.4)])],{rel:['acl','mcl']});
-D('lig','syndesmosis','전경비인대 (원위 경비인대결합)','Anterior tibiofibular ligament','발목','경골과 비골의 아래 끝을 앞쪽에서 붙들어 발목 ‘홈(관절와)’의 폭을 유지한다.','발목을 바깥쪽으로 심하게 비틀 때 다치며 이를 ‘높은 발목 염좌’라 부르고 회복이 더딘 편이다.',
- [part([L(224,828,243,835,3.6)])],{rel:['atfl','iom_leg']});
-D('lig','iom_leg','종아리 골간막','Interosseous membrane (leg)','다리·무릎','경골과 비골 사이를 메우는 막. 힘을 두 뼈에 나누고 종아리 근육의 부착면이 된다.','',
- [part([P('M228,714 L243,710 L243,830 L224,824 Z')],{op:.4})],{rel:['tibia','fibula']});
-D('lig','atfl','전거비인대 (ATFL)','Anterior talofibular ligament','발목','외측 복사뼈에서 거골로 이어진다. 발목 바깥 인대 중 가장 약하고 발목을 삐었을 때(내번 염좌) 가장 많이 다친다.','',
- [part([L(245,846,237,860,3.8)])],{rel:['cfl','fibula']});
-D('lig','cfl','종비인대 (CFL)','Calcaneofibular ligament','발목','외측 복사뼈 끝에서 종골로 내려가는 끈. 전거비인대와 함께 발목 바깥쪽을 지탱한다.','심한 발목 염좌에서는 전거비인대에 이어 이 인대도 손상될 수 있다.',
- [part([L(246,850,247,868,3.6)])],{rel:['atfl']});
-D('lig','deltoid','삼각인대 (내측 발목인대)','Deltoid ligament','발목','내측 복사뼈에서 거골·주상골·종골로 부채꼴로 펼쳐지는 매우 튼튼한 인대. 발목이 바깥으로 뒤집히는 것을 막는다.','바깥쪽 인대보다 훨씬 강해 다치는 빈도는 낮지만, 다치면 발목 불안정이 큰 중증 손상이다.',
- [part([P('M210,842 L222,862 L217,876 L209,852 Z')],{op:.7}),part([L(211,844,222,860,2.8),L(211,846,216,874,2.8)])],{rel:['tibia','tarsals']});
-
-/* ============ 신경 ============ */
-D('nerve','brain','뇌','Brain','머리·목',
- '중추신경계의 본부. 대뇌·소뇌·뇌간으로 이루어지며 약 860억 개의 신경세포로 생각, 감각, 운동, 호흡·심박 같은 생명 기능을 조절한다.',
- '두개골 안에서 세 겹의 수막과 뇌척수액으로 둘러싸여 보호된다.',
- [part([G(200,45,27,24,1.8),S('M200,22 L200,68',1.3),S('M178,38 C184,44 188,36 194,42 C190,50 184,52 180,58',1.3),S('M222,38 C216,44 212,36 206,42 C210,50 216,52 220,58',1.3),S('M184,32 C190,30 194,34 197,30',1.3),S('M216,32 C210,30 206,34 203,30',1.3),S('M186,62 C192,66 196,60 198,66',1.3),S('M214,62 C208,66 204,60 202,66',1.3),L(200,70,200,108,5)],{nohit:true})],{mid:true,rel:['cord','skull','trigeminal']});
-D('nerve','cord','척수 · 마미','Spinal cord & cauda equina','척추',
- '뇌에서 이어져 척추관 속으로 내려가는 신경 다발. 성인에서는 대략 1~2번 요추 높이에서 끝나고, 그 아래는 말 꼬리 같은 신경근 다발(마미)이 이어진다.',
- '척수 아래의 척추관은 비어 있는 부분이 많아 요추천자(허리 척수 주사)는 보통 3~4번 요추 사이에서 한다. 앞에서 보면 뼈 뒤쪽의 척추관 속에 있다.',
- [part([L(200,108,200,304,4.4),S('M200,304 C198,330 193,360 190,388',1.6),S('M200,304 C199,334 196,364 195,392',1.6),S('M200,304 C201,334 204,364 205,392',1.6),S('M200,304 C202,330 207,360 210,388',1.6)])],{mid:true,rel:['spinalnerves','lspine','brain']});
-D('nerve','spinalnerves','척수신경 31쌍','Spinal nerves','척추',
- '경신경 8쌍, 흉신경 12쌍, 요신경 5쌍, 천골신경 5쌍, 미골신경 1쌍. 각각 척추뼈 사이 구멍으로 나와 해당 피부 구역(피부분절)과 근육을 맡는다.',
- '대상포진이 몸의 한쪽에 띠 모양으로 생기는 것은 신경이 피부분절별로 분포하기 때문이다.',
- [part((()=>{const a=[];for(let k=0;k<8;k++){const y=120+k*8.2;a.push(L(212,y,224,y+3,1.6));}for(let k=0;k<12;k++){const y=176+k*10.8;a.push(L(214,y,222,y+3,1.4));}for(let k=0;k<5;k++){const y=306+k*18;a.push(L(222,y,242,y+8,1.8));}return a})())],{rel:['cord','intercostal']});
-D('nerve','trigeminal','삼차신경 (제5뇌신경)','Trigeminal nerve (CN V)','머리·목',
- '얼굴 감각의 대부분과 씹는 근육의 운동을 맡는 가장 큰 뇌신경. 안신경(V1, 이마·눈), 상악신경(V2, 뺨·윗입술), 하악신경(V3, 아래턱)의 세 갈래로 퍼진다.',
- '삼차신경통은 얼굴 한쪽에 전기가 오는 듯한 짧고 극심한 통증이 반복된다.',
- [part([S('M200,90 C196,84 190,72 186,56 L184,38',1.9),S('M198,92 C192,96 184,100 177,106',1.9),S('M198,94 C194,104 187,116 182,124',1.9)])],{rel:['face','mandible']});
-D('nerve','vagus','미주신경 (제10뇌신경)','Vagus nerve (CN X)','가슴',
- '뇌간에서 시작해 목, 가슴, 배까지 내려가는 가장 길고 넓게 퍼진 뇌신경. 심장박동을 늦추고 소화관 운동을 촉진하는 부교감신경의 주축이다.',
- '미주신경이 과하게 반응하면 심박과 혈압이 떨어져 실신(미주신경성 실신)이 일어날 수 있다.',
- [part([S('M208,102 C220,122 222,150 220,172 C218,198 212,226 212,250 C212,268 217,288 222,306',2.2)])],{rel:['phrenic','brain']});
-D('nerve','phrenic','횡격막신경','Phrenic nerve','가슴','목 3~5번 신경에서 나와 가슴 속을 내려가 횡격막(호흡근)을 움직이는 유일한 운동신경.','“3, 4, 5는 횡격막을 살려둔다”고 외운다. 목 윗부분의 척수 손상이 호흡 정지로 이어지는 이유다.',
- [part([S('M216,140 C232,160 237,190 235,225 C233,250 233,262 231,274',2.2)])],{rel:['vagus','brachial']});
-D('nerve','brachial','상완신경총','Brachial plexus','어깨·팔',
- '목 5번~가슴 1번 신경근(C5–T1)이 얽히며 팔 전체의 신경(근피·정중·척골·요골·액와신경)을 만드는 그물. 쇄골 뒤를 지나 겨드랑이로 간다.',
- '출산 중 어깨 난산이나 오토바이 사고 때 과하게 당겨져 팔 마비가 생길 수 있다.',
- [part([S('M214,138 C226,142 240,152 256,170',2),S('M214,146 C228,150 242,158 256,172',2),S('M214,154 C232,158 246,164 258,174',2),S('M214,162 C236,164 250,170 260,178',2),S('M214,170 C238,172 254,176 262,184',2),S('M256,172 C266,182 272,196 276,208',3.4)])],{rel:['axillary','msc','median','ulnar','radial']});
-D('nerve','axillary','액와신경 (겨드랑신경)','Axillary nerve','어깨·팔','어깨 바깥쪽 삼각근과 소원근을 움직이고 어깨 바깥 피부 감각을 맡는다. 상완골 위쪽 목(외과경)을 뒤로 감아 돈다.','어깨 탈구나 상완골 근위부 골절 때 다칠 수 있으며, 어깨 윤곽이 납작해지고 팔을 옆으로 들기 어려워진다.',
- [part([S('M276,208 C282,216 292,218 302,214',2.2)])],{rel:['brachial','humerus']});
-D('nerve','msc','근피신경','Musculocutaneous nerve','어깨·팔','위팔 앞쪽 근육(이두근·상완근)을 움직여 팔꿈치를 굽히게 하고, 아래팔 바깥쪽 피부 감각을 맡는다.','',
- [part([S('M272,208 C284,226 298,250 310,326 C314,346 322,372 327,420',2)])],{rel:['brachial']});
-D('nerve','median','정중신경','Median nerve','어깨·팔',
- '아래팔 앞쪽 굽힘근과 엄지 쪽 손 근육을 움직이고, 엄지·검지·중지(와 약지 반쪽)의 손바닥 쪽 감각을 맡는다. 손목에서는 수근관(손목터널)을 통과한다.',
- '수근관증후군이 이 신경이 눌려 생긴다: 밤에 심한 엄지~중지 저림, 엄지 쪽 근육 약화.',
- [part([S('M270,210 C280,224 290,250 296,290 C299,316 303,340 306,358 C308,400 312,440 314,486',2.4)]),
-  part([S('M0,6 L8,30 L20,52 L30,70',1.8),S('M0,6 L8,40 L11,70 L13,100',1.8),S('M0,6 L2,50 L3,100 L3,118',1.8)],{tf:HT})],{rel:['fr','carpals','brachial']});
-D('nerve','ulnar','척골신경','Ulnar nerve','어깨·팔',
- '팔꿈치 안쪽 뼈(내측상과) 뒤의 홈을 지나 아래팔 안쪽으로 내려가 손의 작은 근육과 새끼손가락·약지 바깥쪽 감각을 맡는다. 부딪히면 찌릿한 ‘팔꿈치 신경(funny bone)’이 이것이다.',
- '오래 눌리면 새끼·약지 저림과 손 근육 약화, 심하면 ‘갈퀴손’ 변형이 생길 수 있다.',
- [part([S('M268,214 C278,228 286,250 292,290 C294,312 292,332 291,350 C292,372 298,420 305,486',2.4)]),
-  part([S('M-4,10 L-8,28 L-7,60 L-9,100',1.8),S('M-8,26 L-14,48 L-18,86',1.8)],{tf:HT})],{rel:['ucl_e','ulna','brachial']});
-D('nerve','radial','요골신경','Radial nerve','어깨·팔',
- '위팔 뒤쪽 요골신경구를 나선형으로 돌아(점선: 뒤로 지나는 부분) 팔꿈치 앞바깥에 나타난다. 팔꿈치·손목·손가락을 펴는 폄근을 움직이고 손등 엄지 쪽 감각을 맡는다.',
- '상완골 골절이나 팔을 베고 오래 잔 뒤(‘토요일 밤 마비’) 손목이 처지는 하수수(drop wrist)가 생길 수 있다.',
- [part([S('M270,212 C282,230 296,262 308,290',2.4,true),S('M308,290 C314,310 318,336 320,352 C322,380 326,430 329,478',2.4),S('M329,478 C331,490 335,502 340,512',2.2,true)])],{rel:['humerus','brachial']});
-D('nerve','intercostal','늑간신경','Intercostal nerves','가슴','가슴 1~11번 신경의 앞가지로 각 갈비뼈 아래 홈을 따라 간다. 늑간근과 가슴·배 피부의 감각을 맡는다.','늑간신경 통증이나 대상포진은 한쪽 가슴에 띠 모양으로 나타난다.',
- [part(rib.slice(0,11).map(r=>S(r.d,1.5)),{tf:'translate(0 3.4)'})],{rel:['ribs','spinalnerves']});
-D('nerve','lumbarplexus','요신경총','Lumbar plexus','골반·고관절','요추 1~4번 신경이 만드는 그물. 대퇴신경·폐쇄신경·외측대퇴피신경이 여기서 나온다.','',
- [part([S('M214,312 C226,330 236,350 247,380',2),S('M214,332 C228,346 238,360 247,382',2),S('M214,352 C228,362 238,372 248,384',2)])],{rel:['femoral','obturator','lfcn']});
-D('nerve','femoral','대퇴신경','Femoral nerve','골반·고관절',
- '요신경총에서 나와 서혜인대 아래로 허벅지 앞쪽으로 내려간다. 무릎을 펴는 대퇴사두근을 움직이고 허벅지 앞쪽 피부 감각, 그리고 복재신경을 낸다.',
- '손상되면 무릎을 펴기 어렵고 계단을 오를 때 무릎이 꺾인다.',
- [part([S('M248,384 C251,404 254,424 256,442 C257,470 252,520 246,560',2.4),S('M258,452 C262,480 263,520 257,556',1.8),S('M256,458 C250,492 240,534 233,580',1.8)])],{rel:['inguinal','saphenous','patellar']});
-D('nerve','lfcn','외측대퇴피신경','Lateral femoral cutaneous nerve','골반·고관절','순수 감각신경. 서혜인대 근처에서 허벅지 바깥쪽 피부로 간다.','꽉 끼는 벨트·바지, 비만, 임신 등으로 눌리면 허벅지 바깥쪽이 저리고 화끈거리는 감각이상성 대퇴통이 생긴다.',
- [part([S('M232,378 C248,388 266,404 274,420 C280,450 284,500 283,560',1.8)])],{rel:['lumbarplexus','inguinal']});
-D('nerve','obturator','폐쇄신경','Obturator nerve','골반·고관절','요신경총에서 나와 골반 앞쪽 폐쇄공을 지나 허벅지 안쪽 내전근을 움직이고 안쪽 허벅지 감각을 맡는다.','',
- [part([S('M246,386 C238,414 228,438 224,454',2),S('M224,454 C226,480 226,520 228,558',1.8),S('M224,456 C216,480 214,510 214,540',1.8)])],{rel:['lumbarplexus','pelvis']});
-D('nerve','saphenous','복재신경','Saphenous nerve','다리·무릎','대퇴신경에서 가장 길게 뻗은 감각 가지. 무릎 안쪽, 정강이 안쪽을 따라 발 안쪽 가장자리까지 감각을 맡는다.','대복재정맥 수술(정맥류) 때 다칠 수 있어 무릎 아래 안쪽 저림의 원인이 된다.',
- [part([S('M244,540 C238,580 230,640 222,690 C216,720 213,760 214,830 C213,850 211,880 209,904',1.9)])],{rel:['femoral']});
-D('nerve','sacralplexus','천골신경총','Sacral plexus','골반·고관절','요추 4번~천골 3번 신경근이 이루는 그물. 엉덩이·허벅지 뒤·종아리·발의 신경과 좌골신경이 여기서 만들어진다. 천골 앞쪽에 있어 앞모습에서는 뼈 뒤에 가려진다.','',
- [part([S('M192,386 C204,396 214,402 222,404',1.8,true),S('M192,398 C204,402 214,404 222,406',1.8,true),S('M192,410 C204,410 214,408 222,408',1.8,true)])],{rel:['sciatic','sacrum']});
-D('nerve','sciatic','좌골신경','Sciatic nerve','다리·무릎',
- '몸에서 가장 굵고 긴 신경(굵기가 손가락만 하다). 엉덩이 깊은 곳을 지나 허벅지 뒤쪽으로 내려가며 오금 위에서 경골신경과 총비골신경으로 갈라진다. 뒤쪽으로 지나므로 점선으로 표시했다.',
- '허리 디스크나 이상근 압박으로 엉덩이에서 다리 뒤·바깥으로 내려가는 통증(좌골신경통)이 생긴다.',
- [part([S('M222,406 C238,424 250,452 255,490 C253,540 243,590 236,616',3,true)])],{rel:['sacralplexus','tibial','cfibular','lspine']});
-D('nerve','tibial','경골신경','Tibial nerve','다리·무릎','좌골신경의 한 갈래. 종아리 뒤(장딴지) 근육을 움직이고 안쪽 복사뼈 뒤 ‘족근관’을 지나 발바닥 감각과 근육을 맡는다. 뒤쪽 경로라 점선으로 표시했다.','족근관에서 눌리면 발바닥이 화끈거리는 족근관증후군이 된다.',
- [part([S('M236,616 C234,640 232,680 227,720 C225,760 224,800 220,836 C216,850 218,872 224,890',2.4,true)])],{rel:['sciatic']});
-D('nerve','cfibular','총비골신경','Common fibular (peroneal) nerve','다리·무릎','좌골신경의 다른 갈래. 비골 머리를 바깥으로 감아 피부 바로 밑을 지나 심비골·얕은비골신경으로 갈라진다.','다리 꼬기, 깁스·압박, 무릎 바깥 외상으로 다치면 발목을 들 수 없는 ‘족하수(발 처짐)’가 생긴다.',
- [part([S('M236,616 C244,640 250,668 250,690 L248,698',2.4)])],{rel:['sciatic','fibula','dfibular','sfibular']});
-D('nerve','dfibular','심비골신경','Deep fibular nerve','다리·무릎','종아리 앞쪽 근육(전경골근 등)을 움직여 발목과 발가락을 들어 올리고, 엄지와 둘째 발가락 사이 피부 감각을 맡는다.','',
- [part([S('M248,698 C240,722 236,760 236,820 C236,850 238,880 238,902',2)])],{rel:['cfibular']});
-D('nerve','sfibular','얕은비골신경','Superficial fibular nerve','다리·무릎','종아리 바깥쪽 근육(장·단비골근)을 움직여 발을 바깥으로 젖히고, 종아리 아랫부분과 발등 피부 감각을 맡는다.','',
- [part([S('M248,698 C253,730 253,780 251,820 C251,850 255,880 259,902',2)])],{rel:['cfibular']});
-
-/* ============================================================
-   몸 윤곽 (배경)
-   ============================================================ */
-function limb(x1,y1,r1,x2,y2,r2){
-  const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy),nx=-dy/d,ny=dx/d,f=(a,b)=>a.toFixed(1)+','+b.toFixed(1);
-  return [P(`M${f(x1+nx*r1,y1+ny*r1)} L${f(x2+nx*r2,y2+ny*r2)} L${f(x2-nx*r2,y2-ny*r2)} L${f(x1-nx*r1,y1-ny*r1)} Z`),C(x1,y1,r1),C(x2,y2,r2)];
-}
-const SIL_SIDE=[
-  ...limb(286,198,26,306,358,24),...limb(306,360,23,319,490,19),
-  ...limb(244,455,46,228,676,26),...limb(228,688,25,228,846,21),
-  E(228,896,29,58)
-];
-const SIL_HAND=[E(0,32,23,30),...limb(10,50,7,13,106,5.5),...limb(2,52,7,3,118,5.5),...limb(-7,50,6.6,-9.5,110,5),...limb(-15,46,6,-19,94,4.6),...limb(22,40,7,33,78,5.5)];
-const SIL_MID=[
-  E(200,66,42,56), ...limb(200,110,18,200,160,22),
-  P('M104,176 Q108,160 150,154 L185,142 L215,142 L250,154 Q292,160 296,176 L276,262 Q266,300 262,346 Q284,384 292,450 L288,480 L112,480 L108,450 Q116,384 138,346 Q134,300 124,262 Z')
-];
-function silHTML(){
-  const ow=1.6;
-  const one=prims=>`<g class="o">${prims.map(p=>primHTML(p,true,ow)).join('')}</g><g class="f">${prims.map(p=>primHTML(p,false,ow)).join('')}</g>`;
-  return `<g id="sil" style="pointer-events:none">${one(SIL_MID)}<g>${one(SIL_SIDE)}<g transform="${HT}">${one(SIL_HAND)}</g></g><g transform="translate(400 0) scale(-1 1)">${one(SIL_SIDE)}<g transform="${HT}">${one(SIL_HAND)}</g></g></g>`;
-}
-
-/* ============================================================
-   SVG 조립
-   ============================================================ */
-const stage=document.getElementById('stage');
-function structHTML(s){
-  const ow=s.layer==='bone'?1.1:s.layer==='lig'?0.6:0.5;
-  const ws=s.layer==='bone'?1:s.layer==='lig'?0.78:0.62;
-  const inner=s.parts.map(p=>partHTML(p,s.layer,ow,ws)).join('');
-  const g=(x)=>`<g class="s ${s.layer}" data-id="${s.id}"${x}>${inner}</g>`;
-  return g('')+(s.mid?'':g(' transform="translate(400 0) scale(-1 1)"'));
-}
-const byLayer=l=>STRUCT.filter(s=>s.layer===l);
-const svgHTML=`<svg id="svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 950" role="img" aria-label="인체 앞모습: 골격, 인대, 신경">
-${silHTML()}
-<g id="L-bone">${byLayer('bone').map(structHTML).join('')}</g>
-<g id="L-lig">${byLayer('lig').map(structHTML).join('')}</g>
-<g id="L-nerve">${byLayer('nerve').map(structHTML).join('')}</g>
-</svg>`;
-stage.innerHTML=svgHTML;
-const svg=document.getElementById('svg');
-
-/* ============================================================
-   보기(줌·이동)
-   ============================================================ */
-const view={cx:200,cy:466,h:1010};
-const HMIN=34,HMAX=1000;
-function applyView(){
-  const r=stage.getBoundingClientRect(); if(!r.width||!r.height) return;
-  const w=view.h*(r.width/r.height);
-  svg.setAttribute('viewBox',`${view.cx-w/2} ${view.cy-view.h/2} ${w} ${view.h}`);
-}
-let anim=0;
-function flyTo(cx,cy,h,ms=450){
-  cancelAnimationFrame(anim);
-  h=Math.min(HMAX,Math.max(HMIN,h));
-  const a={...view},t0=performance.now();
-  const step=t=>{
-    let k=Math.min(1,(t-t0)/ms); k=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
-    view.cx=lerp(a.cx,cx,k);view.cy=lerp(a.cy,cy,k);view.h=Math.exp(lerp(Math.log(a.h),Math.log(h),k));
-    applyView(); if(k<1) anim=requestAnimationFrame(step);
-  };
-  anim=requestAnimationFrame(step);
-}
-const PRESETS=[
-  ['전체',200,466,1010],['머리·목',200,92,230],['가슴',200,235,300],['어깨·팔',300,330,480],
-  ['손',322,545,190],['골반·고관절',216,430,250],['무릎',228,676,200],['발목·발',228,875,220]
-];
-document.getElementById('chips').innerHTML=PRESETS.map((p,i)=>`<button class="chip" data-p="${i}">${p[0]}</button>`).join('');
-document.getElementById('chips').addEventListener('click',e=>{
-  const b=e.target.closest('[data-p]');if(!b)return;const p=PRESETS[+b.dataset.p];flyTo(p[1],p[2],p[3]);
-});
-function worldAt(px,py){
-  const r=stage.getBoundingClientRect(),w=view.h*(r.width/r.height);
-  return [view.cx-w/2+(px-r.left)/r.width*w, view.cy-view.h/2+(py-r.top)/r.height*view.h];
-}
-function zoomAt(px,py,factor){
-  cancelAnimationFrame(anim);
-  const [wx,wy]=worldAt(px,py);
-  const nh=Math.min(HMAX,Math.max(HMIN,view.h*factor));
-  const k=nh/view.h;
-  view.cx=wx-(wx-view.cx)*k; view.cy=wy-(wy-view.cy)*k; view.h=nh; applyView();
-}
-stage.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0016));},{passive:false});
-function zoomCenter(f){const r=stage.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,f);}
-document.getElementById('zin').onclick=()=>zoomCenter(.7);
-document.getElementById('zout').onclick=()=>zoomCenter(1.4);
-document.getElementById('zfit').onclick=()=>flyTo(200,466,1010);
-
-// 포인터: 드래그 이동 / 핀치 줌 / 클릭 선택
-const ptrs=new Map();let moved=0,pinch0=0,downTarget=null;
-stage.addEventListener('pointerdown',e=>{
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===1){moved=0;downTarget=e.target;}
-  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);moved=99;}
-  cancelAnimationFrame(anim);
-});
-window.addEventListener('pointermove',e=>{
-  const p=ptrs.get(e.pointerId);
-  if(!p){hoverTip(e);return;}
-  const dx=e.clientX-p.x,dy=e.clientY-p.y;
-  if(ptrs.size===1){
-    moved+=Math.abs(dx)+Math.abs(dy);
-    if(moved>5){
-      stage.classList.add('drag');
-      const r=stage.getBoundingClientRect(),s=view.h/r.height;
-      view.cx-=dx*s;view.cy-=dy*s;applyView();
-    }
-  }else if(ptrs.size===2){
-    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
-    if(pinch0>0&&d>0){zoomAt((a.x+b.x)/2,(a.y+b.y)/2,pinch0/d);}
-    pinch0=d;return;
-  }
-  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-});
-function endPtr(e){
-  if(!ptrs.has(e.pointerId))return;
-  const wasSingle=ptrs.size===1;ptrs.delete(e.pointerId);
-  stage.classList.remove('drag');
-  if(wasSingle&&moved<=5&&e.type==='pointerup'){
-    const t=e.target.closest&&e.target.closest('[data-id]');
-    select(t?t.dataset.id:null,{fly:false});
-  }
-  if(ptrs.size<2)pinch0=0;
-}
-window.addEventListener('pointerup',endPtr);
-window.addEventListener('pointercancel',endPtr);
-window.addEventListener('resize',applyView);
-new ResizeObserver(applyView).observe(stage);
-
-// 툴팁
-const tip=document.getElementById('tip');
-function hoverTip(e){
-  if(e.pointerType==='touch'){tip.style.display='none';return;}
-  const t=e.target.closest&&e.target.closest('#svg [data-id]');
-  if(!t){tip.style.display='none';return;}
-  const s=BY[t.dataset.id];
-  tip.textContent=s.ko;tip.style.display='block';
-  tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px';
-}
-stage.addEventListener('pointerleave',()=>tip.style.display='none');
-
-/* ============================================================
-   선택 · 정보 카드 · 목록
-   ============================================================ */
-const BY=Object.fromEntries(STRUCT.map(s=>[s.id,s]));
-const LAYNAME={bone:'골격',lig:'인대',nerve:'신경'};
-let cur=null;
-const info=document.getElementById('info');
-function intro(){
-  info.innerHTML=`<div class="hint"><h2 style="margin-top:0">구조물을 선택해 보세요</h2>
-  <p>그림에서 뼈·인대·신경을 직접 누르거나, 왼쪽 목록에서 이름을 찾으면 그 위치로 확대되어 분홍색으로 강조됩니다.</p>
-  <ul><li>마우스 휠/핀치로 확대, 드래그로 이동</li><li>위쪽 버튼으로 머리·가슴·손·무릎 등 부위로 바로 이동</li><li>왼쪽에서 층을 끄면 뒤에 가려진 구조물이 보입니다</li><li>골격 투명도를 낮추면 신경·인대가 더 잘 보입니다</li></ul>
-  <p>그림은 <b>사람의 왼쪽(화면 오른쪽)</b>을 기준으로 그려 좌우 대칭으로 복제한 것입니다.</p></div>`+disc();
-}
-function disc(){return `<div class="disc">※ 교육용 개략도입니다. 위치·크기·경로는 이해를 돕기 위해 단순화되어 있으며 개인차가 있습니다. 증상의 진단이나 치료 판단에 사용할 수 없고, 통증·저림 등이 있으면 의료진과 상담하세요.</div>`;}
-function select(id,{fly=true,hash=true}={}){
-  if(id&&!BY[id])id=null;
-  if(id===cur&&!(id&&fly)){ if(id===null)return; }
-  cur=id;
-  svg.querySelectorAll('.sel').forEach(n=>n.classList.remove('sel'));
-  svg.classList.toggle('has-sel',!!id);
-  document.querySelectorAll('.it.on').forEach(n=>n.classList.remove('on'));
-  if(!id){intro();updateHash('');return;}
-  const s=BY[id];
-  // 숨겨진 층이면 켜기
-  const cb=document.getElementById('t-'+s.layer);if(!cb.checked){cb.checked=true;cb.dispatchEvent(new Event('change'));}
-  const gs=[...svg.querySelectorAll(`[data-id="${id}"]`)];gs.forEach(g=>g.classList.add('sel'));
-  const li=document.querySelector(`.it[data-id="${id}"]`);if(li){li.classList.add('on');li.scrollIntoView({block:'nearest'});}
-  const rel=s.rel.filter(r=>BY[r]);
-  info.innerHTML=`<span class="badge ${s.layer}">${LAYNAME[s.layer]}</span>
-  <h2>${s.ko}</h2><div class="en">${s.en}</div><div class="reg">부위 · ${s.region}${s.mid?'':' · 좌우 한 쌍'}</div>
-  <p class="desc">${s.desc}</p>
-  ${s.note?`<div class="note" style="--c:var(--${s.layer==='bone'?'bone':s.layer==='lig'?'lig':'nerve'})"><b>알아두기</b>${s.note}</div>`:''}
-  ${rel.length?`<div class="rel">함께 보기<br>${rel.map(r=>`<button data-go="${r}">${BY[r].ko.replace(/\s*\(.*$/,'')}</button>`).join('')}</div>`:''}`+disc();
-  if(fly){
-    const g=gs[0];let b;try{b=g.getBBox();}catch(_){b=null;}
-    if(b&&isFinite(b.x)){
-      const cxm=b.x+b.width/2,cym=b.y+b.height/2;
-      const r=stage.getBoundingClientRect(),asp=r.width/r.height;
-      let h=Math.max(b.height*1.5,b.width*1.5/asp,150);
-      if(b.height>500||b.width>260)h=Math.max(h,Math.min(1010,Math.max(b.height*1.12,b.width*1.12/asp)));
-      flyTo(cxm,cym,h);
-    }
-    if(matchMedia('(max-width:980px)').matches)document.getElementById('stagewrap').scrollIntoView({behavior:'smooth',block:'start'});
-  }
-  updateHash(id);
-}
-function updateHash(id){try{if(('#'+id)!==location.hash&&(id||location.hash))history.replaceState(null,'',id?'#'+id:location.pathname+location.search);}catch(_){}}
-info.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)select(b.dataset.go);});
-
-// 목록
-const listEl=document.getElementById('list');
-function renderList(q){
-  q=(q||'').trim().toLowerCase();
-  let html='',n=0;
-  for(const lay of ['bone','lig','nerve']){
-    const items=STRUCT.filter(s=>s.layer===lay&&(!q||(s.ko+' '+s.en+' '+s.region+' '+s.id).toLowerCase().includes(q)));
-    if(!items.length)continue;
-    n+=items.length;
-    html+=`<div class="grp" style="--c:var(--${lay==='bone'?'bone':lay==='lig'?'lig':'nerve'})"><i></i>${LAYNAME[lay]} · ${items.length}</div>`;
-    html+=items.map(s=>`<button class="it${s.id===cur?' on':''}" data-id="${s.id}">${s.ko.replace(/\s*\(.*$/,'')}<em>${s.region}</em></button>`).join('');
-  }
-  listEl.innerHTML=n?html:'<div class="empty">찾는 이름이 없습니다. 다른 표현으로 검색해 보세요.</div>';
-}
-listEl.addEventListener('click',e=>{const b=e.target.closest('.it');if(b)select(b.dataset.id);});
-document.getElementById('q').addEventListener('input',e=>renderList(e.target.value));
-document.getElementById('q').addEventListener('keydown',e=>{
-  if(e.key==='Enter'){const f=listEl.querySelector('.it');if(f)select(f.dataset.id);}
-});
-
-// 층 토글 · 투명도
-for(const l of ['bone','lig','nerve']){
-  document.getElementById('n-'+l).textContent=byLayer(l).length;
-  const cb=document.getElementById('t-'+l);
-  cb.addEventListener('change',()=>{svg.classList.toggle('hide-'+l,!cb.checked);if(!cb.checked&&cur&&BY[cur].layer===l)select(null);});
-}
-document.getElementById('modes').addEventListener('click',e=>{
-  const b=e.target.closest('[data-m]');if(!b)return;
-  for(const l of ['bone','lig','nerve']){const cb=document.getElementById('t-'+l);cb.checked=b.dataset.m==='all'||b.dataset.m===l;cb.dispatchEvent(new Event('change'));}
-});
-document.getElementById('t-sil').addEventListener('change',e=>svg.classList.toggle('hide-sil',!e.target.checked));
-document.getElementById('bop').addEventListener('input',e=>svg.style.setProperty('--bone-op',e.target.value/100));
-window.addEventListener('keydown',e=>{if(e.key==='Escape')select(null);});
-window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id!==cur)select(BY[id]?id:null);});
-
-renderList('');applyView();intro();
-if(BY[location.hash.slice(1)])select(location.hash.slice(1));
-</script>
+<script src="js/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/meta3d.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
