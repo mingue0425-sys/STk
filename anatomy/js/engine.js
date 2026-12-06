@@ -6,8 +6,8 @@ const LIMB=['upperarm','forearm','hand','thigh','shin','foot'];
 let renderer,scene,camera,canvas,modelRoot,floorMesh,skinMeshes=[],markerGroup;
 const rig={},REST={},BI={},Ks=[],boneNames=[];
 const struct3={},pickables=[],softs=[];
-const state={sel:null,stress:null,layers:{bone:true,lig:true,nerve:true},boneOp:1,skin:true,injuries:[]};
-const LAYER_COL={bone:0xd6cbae,lig:0x4cc9f0,nerve:0xffd84a};
+const state={sel:null,stress:null,layers:{bone:true,lig:true,nerve:true,muscle:false},boneOp:1,muscleOp:.9,skin:true,skinOp:.22,skinSolid:false,injuries:[]};
+const LAYER_COL={bone:0xd6cbae,lig:0x4cc9f0,nerve:0xffd84a,muscle:0xb8453d};
 const SEL_COL=0xff4f8b, STRESS_COL={1:0xffc83d,2:0xff8a1f,3:0xff2d2d};
 const V3=THREE.Vector3;
 
@@ -15,6 +15,7 @@ const V3=THREE.Vector3;
 const BD=[['hips',null,[0,40,-8]],['spine','hips',[0,110,-6]],['chest','spine',[0,200,-30]],['neck','chest',[0,307,-12]],['head','neck',[0,360,-8]]];
 for(const [s,sx] of [['L',1],['R',-1]]){
   BD.push(['upperarm'+s,'chest',[sx*84,276,-4]],['forearm'+s,'upperarm'+s,[sx*105,114,-3]],['hand'+s,'forearm'+s,[sx*116,-20,-3]],
+          ['finger'+s,'hand'+s,[sx*115,-73,-3]],['tip'+s,'finger'+s,[sx*115,-93,-3]],['thumb'+s,'hand'+s,[sx*136,-63,-3]],
           ['thigh'+s,'hips',[sx*38,30,0]],['shin'+s,'thigh'+s,[sx*27,-206,0]],['foot'+s,'shin'+s,[sx*28,-376,-2]]);
 }
 const boneFor=(base,side)=>LIMB.includes(base)?base+(side==='R'?'R':'L'):base;
@@ -77,7 +78,7 @@ function tubeGeo(points,radius,radial=6,caps=false){
   }
   for(let i=0;i<n-1;i++)for(let j=0;j<radial;j++){
     const a=i*radial+j,b=i*radial+(j+1)%radial,c=(i+1)*radial+j,d=(i+1)*radial+(j+1)%radial;
-    idx.push(a,c,b,b,c,d);
+    idx.push(a,b,c,b,d,c);
   }
   let g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setIndex(idx);
@@ -94,6 +95,24 @@ function dashPieces(points,dash=6,gap=4){
     pc.push(at(e));if(pc.length>=2)pieces.push(pc);
   }
   return pieces;
+}
+
+// 비색인(non-indexed) 지오메트리에서 같은 위치의 정점 법선을, 각도 차가 작은 면끼리만 평균내어 부드럽게 만든다
+function smoothNormals(g,deg){
+  const pos=g.attributes.position.array,n=pos.length/9,nor=new Float32Array(pos.length),fn=new Float32Array(n*3);
+  const key=(x,y,z)=>Math.round(x*20)+','+Math.round(y*20)+','+Math.round(z*20),map=new Map();
+  for(let f=0;f<n;f++){
+    const o=f*9,ax=pos[o+3]-pos[o],ay=pos[o+4]-pos[o+1],az=pos[o+5]-pos[o+2],bx=pos[o+6]-pos[o],by=pos[o+7]-pos[o+1],bz=pos[o+8]-pos[o+2];
+    let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;const l=Math.hypot(x,y,z)||1;fn[f*3]=x/l;fn[f*3+1]=y/l;fn[f*3+2]=z/l;
+    for(let v=0;v<3;v++){const k=key(pos[o+v*3],pos[o+v*3+1],pos[o+v*3+2]);let a=map.get(k);if(!a)map.set(k,a=[]);a.push(f);}
+  }
+  const th=Math.cos(deg*Math.PI/180);
+  for(let f=0;f<n;f++)for(let v=0;v<3;v++){
+    const o=f*9+v*3,list=map.get(key(pos[o],pos[o+1],pos[o+2]));let x=0,y=0,z=0;
+    for(const q of list){const d=fn[q*3]*fn[f*3]+fn[q*3+1]*fn[f*3+1]+fn[q*3+2]*fn[f*3+2];if(d>=th){x+=fn[q*3];y+=fn[q*3+1];z+=fn[q*3+2];}}
+    const l=Math.hypot(x,y,z)||1;nor[o]=x/l;nor[o+1]=y/l;nor[o+2]=z/l;
+  }
+  g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
 }
 
 /* ---------- SVG 경로/변환 ---------- */
@@ -151,10 +170,21 @@ function weightsFor(spec,X,Y,side){
     const a=sstep(68,86,dx)*sstep(150,175,y);addTrunk(1-a);
     const e=sstep(344,372,y),h=sstep(478,502,y);
     add('upperarm'+sd,a*(1-e));add('forearm'+sd,a*(e-h));add('hand'+sd,a*h);
+  }else if(spec==='arm2'){
+    const a=sstep(158,200,y);addTrunk(1-a);
+    const e=sstep(344,372,y),h=sstep(478,502,y);
+    add('upperarm'+sd,a*(1-e));add('forearm'+sd,a*(e-h));add('hand'+sd,a*h);
   }else if(spec.startsWith('leg')){
     const [,r0,r1]=spec.split(':').map(Number);const l=sstep(r0,r1,y);addTrunk(1-l);
     const k=sstep(662,690,y),f=sstep(832,858,y);
     add('thigh'+sd,l*(1-k));add('shin'+sd,l*(k-f));add('foot'+sd,l*f);
+  }else if(spec==='hand'){
+    // 손바닥(hand) · 네 손가락 2분절(finger, tip) · 엄지(thumb) — 주먹 쥐기용
+    // 엄지 중심선(MCP~끝)까지의 거리로 엄지에 속하는 정도를 정한다
+    const ax=134,ay=528,bx=146,by=563,vx=bx-ax,vy=by-ay,u=Math.min(1,Math.max(0,((dx-ax)*vx+(y-ay)*vy)/(vx*vx+vy*vy)));
+    const dd=Math.hypot(dx-(ax+vx*u),y-(ay+vy*u)),thm=1-sstep(6,7.6,dd);
+    const f=sstep(540,548,y),t=sstep(560,568,y),th=thm*sstep(527,539,y),fm=(1-thm)*f;
+    add('hand'+sd,1-th-fm);add('finger'+sd,fm*(1-t));add('tip'+sd,fm*t);add('thumb'+sd,th);
   }else if(spec.startsWith('head')){add('head',1);}
   const ent=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,3);
   const tot=ent.reduce((s,e)=>s+e[1],0)||1;
@@ -167,7 +197,7 @@ function makeSoft(geo,spec,side,mat,meta){
   for(let i=0;i<n;i++){const r=weightsFor(spec,pos[i*3],pos[i*3+1],side);for(let j=0;j<3;j++){si[i*3+j]=r.idx[j];sw[i*3+j]=r.ww[j];}}
   geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
   const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;Object.assign(mesh.userData,meta);
-  softs.push({mesh,rest:Float32Array.from(pos),si,sw,normals:!!meta.skin});
+  softs.push({mesh,rest:Float32Array.from(pos),si,sw,normals:!!(meta.skin||meta.norm)});
   scene.add(mesh);return mesh;
 }
 function skinUpdate(){
@@ -189,9 +219,46 @@ function skinUpdate(){
   }
 }
 
+/* ---------- 근육 가닥(strip) → 메쉬: 중심선을 따라 타원 단면을 loft ---------- */
+function stripGeo(nodes,hint,sg,R=14){
+  const n=nodes.length,sub=[];
+  for(let i=0;i<n-1;i++){
+    const p0=nodes[Math.max(0,i-1)],p1=nodes[i],p2=nodes[i+1],p3=nodes[Math.min(n-1,i+2)];
+    const L=Math.hypot(p2[0]-p1[0],p2[1]-p1[1],p2[2]-p1[2]),m=Math.max(1,Math.round(L/6));
+    for(let s=0;s<m;s++){const t=s/m,r=[0,1,2,3,4].map(k=>crs(p0[k],p1[k],p2[k],p3[k],t));
+      r.push(p1[5]*(1-t)+p2[5]*t);sub.push(r);}
+  }
+  const last=nodes[n-1];sub.push([last[0],last[1],last[2],last[3],last[4],last[5]||0]);
+  nodes.forEach(q=>{if(q[5]===undefined)q[5]=0;});
+  const H=new V3(hint[0]*sg,hint[1],hint[2]),pos=[],ex=2/2.5,tend=[];
+  const m=sub.length,P=sub.map(r=>new V3(r[0]*sg,r[1],r[2]));
+  for(let i=0;i<m;i++){
+    const T=new V3().subVectors(P[Math.min(m-1,i+1)],P[Math.max(0,i-1)]).normalize();
+    let O=H.clone().sub(T.clone().multiplyScalar(H.dot(T)));
+    if(O.length()<.15)O=Math.abs(T.y)<.9?new V3(0,1,0).cross(T):new V3(1,0,0).cross(T);
+    O.normalize();const W=new V3().crossVectors(T,O).normalize();
+    const a=Math.max(.35,sub[i][3]),b=Math.max(.35,sub[i][4]);
+    for(let j=0;j<R;j++){const an=j/R*Math.PI*2,c=spw(Math.cos(an),ex)*a,sn=spw(Math.sin(an),ex)*b;
+      pos.push(P[i].x+W.x*c+O.x*sn,P[i].y+W.y*c+O.y*sn,P[i].z+W.z*c+O.z*sn);}
+    tend.push(sub[i][5]>.5);
+  }
+  // 각 고리 사이 면을 힘줄/근복으로 나눈다
+  const cap0=m*R,cap1=m*R+1;
+  let cx=[0,0,0],cy=[0,0,0];
+  for(const [ri,k] of [[0,0],[m-1,1]]){let a=0,b=0,c=0;for(let j=0;j<R;j++){const q=(ri*R+j)*3;a+=pos[q];b+=pos[q+1];c+=pos[q+2];}pos.push(a/R,b/R,c/R);}
+  const ib=[],it=[];
+  const put=(isT,a,b,c)=>(isT?it:ib).push(a,b,c);
+  for(let i=0;i<m-1;i++){const tt=tend[i]&&tend[i+1];
+    for(let j=0;j<R;j++){const a=i*R+j,b=i*R+(j+1)%R,c=(i+1)*R+j,d=(i+1)*R+(j+1)%R;put(tt,a,b,c);put(tt,b,d,c);}}
+  for(let j=0;j<R;j++){const b=(j+1)%R;put(tend[0],b,j,cap0);put(tend[m-1],(m-1)*R+j,(m-1)*R+b,cap1);}
+  const mk=idx=>{if(!idx.length)return null;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos.slice(),3));g.setIndex(idx);g.computeVertexNormals();return g;};
+  return {belly:mk(ib),tendon:mk(it)};
+}
+
 /* ---------- 구조물 → 3D ---------- */
 const mats={};
 function matFor(layer,dark){
+  if(layer==='muscle')return new THREE.MeshStandardMaterial({color:dark?0xe4d8bb:LAYER_COL.muscle,roughness:dark?.5:.62,metalness:0,side:THREE.DoubleSide});
   if(dark)return new THREE.MeshStandardMaterial({color:0x151b24,roughness:.9});
   if(layer==='bone')return new THREE.MeshStandardMaterial({color:LAYER_COL.bone,roughness:.62,metalness:.04,side:THREE.DoubleSide});
   return new THREE.MeshBasicMaterial({color:LAYER_COL[layer],side:THREE.DoubleSide});
@@ -221,7 +288,12 @@ function buildStruct(def){
       const g=mk(r,radial);if(g)items.push(g);
       if(layer!=='bone'){const hg=mk(Math.max(r,3.6),4);if(hg)prox.push(hg);}
     };
-    if(!CUSTOM[def.id]){
+    if(layer==='muscle'){
+      for(const st of MUSC[def.id]){
+        const r=stripGeo(st.n,st.h,sg===0?1:sg);
+        if(r.belly)items.push(r.belly);if(r.tendon)darks.push(r.tendon);
+      }
+    }else if(!CUSTOM[def.id]){
       for(const part of def.parts){
         const tf=part.tf?parseTF(part.tf):null,sc=tf?tf.sc:1;
         for(const p of part.prims){
@@ -255,7 +327,7 @@ function buildStruct(def){
               const g=new THREE.ExtrudeGeometry(shp,{depth:th,bevelEnabled:false,curveSegments:6});
               const ps=g.attributes.position;
               for(let i=0;i<ps.count;i++){const x=ps.getX(i)+200,y=470-ps.getY(i),vz=ps.getZ(i);const m=mapper(x,y,.5,kk);ps.setXYZ(i,m[0],m[1],m[2]+vz-th/2);}
-              g.computeVertexNormals();items.push(g);
+              g.computeVertexNormals();if(layer==='bone')smoothNormals(g,62);items.push(g);
             }
           }else if(p.t==='g'){
             const [x,y,rx,ry]=p.a,c=pt(x,y,.5,kk,tf),r=(rx+ry)/2*sc;
@@ -272,7 +344,8 @@ function buildStruct(def){
       for(const p of CUSTOM[def.id](sg)){
         if(p.t==='ell')items.push(ellGeo(p.c,p.r,0,18));
         else if(p.t==='cap')items.push(capsuleGeo(new V3(...p.a.slice(0,3)),new V3(...p.a.slice(3)),p.r));
-        else if(p.t==='tor'){const g=new THREE.TorusGeometry(p.R,p.r,6,18,p.arc);g.rotateX(Math.PI/2);g.rotateY(p.rot||0);g.translate(...p.c);items.push(g);}
+        else if(p.t==='tube'){const g=tubeGeo(p.pts.map(q=>new V3(q[0],q[1]-470+470,q[2])),p.r,8,true);if(g)items.push(g);}
+        else if(p.t==='tor'){const g=new THREE.TorusGeometry(p.R,p.r,6,18,p.arc);if(!p.face)g.rotateX(Math.PI/2);g.rotateY(p.rot||0);g.translate(...p.c);items.push(g);}
       }
     }
     if(EXTRA[def.id]){
@@ -285,7 +358,7 @@ function buildStruct(def){
     const finish=(geoList,mat,isProxy)=>{
       if(!geoList.length)return null;
       const g=mergeGeos(geoList);
-      const meta={id:def.id,side,layer,proxy:isProxy};
+      const meta={id:def.id,side,layer,proxy:isProxy,norm:layer==='muscle'||def.id==='phalanges_h'};
       if(soft){
         const m=makeSoft(g,SKIN[def.id]||'trunk',side,mat,meta);return m;
       }
@@ -299,13 +372,21 @@ function buildStruct(def){
   }
 }
 
-/* ---------- 몸 윤곽(반투명 피부) ---------- */
-function skinMat(){
-  return new THREE.ShaderMaterial({
-    uniforms:{col:{value:new THREE.Color(0x7d9bbd)},op:{value:.55}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+/* ---------- 몸 겉모습(피부) : 투명 X-ray ↔ 불투명 사람 모습 ---------- */
+const skinMats=[];
+function skinMat(tone=0xd6aa8e){
+  const m=new THREE.ShaderMaterial({
+    uniforms:{col:{value:new THREE.Color(0x7d9bbd)},tone:{value:new THREE.Color(tone)},op:{value:.55},s:{value:0}},
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,
     vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}',
-    fragmentShader:'uniform vec3 col;uniform float op;varying vec3 vN;varying vec3 vV;void main(){float f=1.-abs(dot(normalize(vN),normalize(vV)));gl_FragColor=vec4(col,op*(0.07+0.93*pow(f,2.4)));}'
+    fragmentShader:'uniform vec3 col;uniform vec3 tone;uniform float op;uniform float s;varying vec3 vN;varying vec3 vV;'+
+      'void main(){vec3 n=normalize(vN),v=normalize(vV);if(dot(n,v)<0.)n=-n;float f=1.-dot(n,v);'+
+      'float xr=op*(0.07+0.93*pow(f,2.4));'+
+      'float d=.34+.62*max(dot(n,normalize(vec3(.45,.75,.65))),0.)+.2*max(dot(n,normalize(vec3(-.65,-.25,.45))),0.);'+
+      'vec3 sc=tone*d+vec3(.5,.36,.32)*pow(f,3.)*.25;'+
+      'gl_FragColor=vec4(mix(col,sc,s),mix(xr,1.,s));}'
   });
+  skinMats.push(m);return m;
 }
 function taperGeo(p1,p2,r1,r2,radial=18,rings=12){
   const a=new V3(...p1),b=new V3(...p2),T=new V3().subVectors(b,a).normalize();
@@ -316,29 +397,92 @@ function taperGeo(p1,p2,r1,r2,radial=18,rings=12){
   for(let i=0;i<rings;i++)for(let j=0;j<radial;j++){const q=i*radial+j,q2=i*radial+(j+1)%radial,q3=(i+1)*radial+j,q4=(i+1)*radial+(j+1)%radial;idx.push(q,q3,q2,q2,q3,q4);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
 }
+// 단면 행(row)을 Catmull-Rom으로 부드럽게 보간
+const crs=(a,b,c,d,t)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
+function smoothRows(rows,step){
+  const out=[],n=rows.length,k=rows[0].length;
+  for(let i=0;i<n-1;i++){
+    const r0=rows[Math.max(0,i-1)],r1=rows[i],r2=rows[i+1],r3=rows[Math.min(n-1,i+2)];
+    const m=Math.max(1,Math.round(Math.abs(r2[0]-r1[0])/step));
+    for(let s=0;s<m;s++){const t=s/m,row=[];for(let j=0;j<k;j++)row.push(crs(r0[j],r1[j],r2[j],r3[j],t));out.push(row);}
+  }
+  out.push(rows[n-1].slice());return out;
+}
+function stitch(pos,nr,R){
+  const idx=[];
+  for(let i=0;i<nr-1;i++)for(let j=0;j<R;j++){const a=i*R+j,b=i*R+(j+1)%R,c=(i+1)*R+j,d=(i+1)*R+(j+1)%R;idx.push(a,b,c,b,d,c);}
+  for(const [ri,top] of [[0,1],[nr-1,0]]){
+    let cx=0,cy=0,cz=0;for(let j=0;j<R;j++){const q=(ri*R+j)*3;cx+=pos[q];cy+=pos[q+1];cz+=pos[q+2];}
+    const ci=pos.length/3;pos.push(cx/R,cy/R,cz/R);
+    for(let j=0;j<R;j++){const a=ri*R+j,b=ri*R+(j+1)%R;top?idx.push(b,a,ci):idx.push(a,b,ci);}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+const spw=(v,e)=>Math.sign(v)*Math.pow(Math.abs(v),e);
+// 세로 방향(y) 단면 loft. row=[SVG y, 중심 x, 앞 z, 뒤 z, 반폭 x, 초타원 지수]
+function ringsGeo(rows,o={}){
+  const R=o.R||28,e=smoothRows(rows,o.step||10),pos=[];
+  for(const [y,cx,zf,zb,rx,n=2.3] of e){
+    const ex=2/n,cz=(zf+zb)/2,dz=(zf-zb)/2;
+    for(let j=0;j<R;j++){const an=j/R*Math.PI*2;pos.push(cx+rx*spw(Math.cos(an),ex),470-y,cz+dz*spw(Math.sin(an),ex));}
+  }
+  return stitch(pos,e.length,R);
+}
+// 앞뒤(z) 방향 loft (발). row=[z, 중심 x, 반폭, 높이, 초타원 지수]
+function footGeo(rows,o={}){
+  const R=o.R||24,e=smoothRows(rows,o.step||6),pos=[];
+  for(const [z,cx,hw,h,n=2.4] of e){
+    for(let j=0;j<R;j++){const an=j/R*Math.PI*2,c=Math.cos(an),s=Math.sin(an);
+      const sn=s>0?spw(s,2/2.2):-Math.pow(-s,2/5.5);
+      pos.push(cx+hw*spw(c,2/n),FLOOR_Y+.4+h*(1+sn)/2,z);}
+  }
+  return stitch(pos,e.length,R);
+}
+const SKIN_TONE=0xd6aa8e,HAIR_TONE=0x2b201b,DARK_TONE=0x1d1a1a;
+// 몸통·팔·다리 단면표 (SVG y 기준, 오른쪽은 x 부호만 뒤집음)
+const BODY_ROWS={
+  neck:[[112,0,18,-32,26],[130,0,20,-34,27],[150,0,24,-38,32],[166,0,34,-46,48]],
+  torso:[[140,0,16,-26,20,2.2],[154,0,24,-40,38,2.3],[164,0,36,-48,62,2.4],[174,0,52,-56,82,2.5],[186,0,60,-60,90,2.6],[204,0,62,-64,92,2.6],[230,0,62,-68,82,2.5],[262,0,62,-66,76,2.4],[300,0,56,-60,68,2.3],[346,0,50,-54,62,2.2],[385,0,54,-52,74,2.2],[420,0,56,-60,88,2.3],[455,0,54,-66,92,2.3],[480,0,48,-60,86,2.3],[505,0,38,-46,62,2.2],[525,0,24,-28,26,2]],
+  arm:[[160,78,14,-20,15],[172,82,22,-28,23],[186,89,28,-34,30],[210,95,27,-33,31],[250,98,25,-29,27],[290,101,23,-28,25],[330,104,21,-26,23],[358,106,19,-24,24],[385,109,19,-24,22],[420,113,17,-22,20],[460,118,15,-19,17],[490,122,13,-18,16,2.1],[516,123,12,-17,16,2.1]],
+  palm:[[496,118,6,-12,16,2.2],[510,121,7,-13,22,2.2],[528,118,6,-12,21,2.2],[545,116,5,-11,18,2.2],[554,115,3,-9,13,2]],
+  leg:[[436,38,34,-38,34],[458,42,48,-50,44],[490,42,52,-50,46],[540,38,50,-48,45],[600,32,42,-42,38],[650,28,34,-36,31],[684,27,31,-33,29],[700,27,27,-33,27.5],[735,27,24,-38,26],[780,28,22,-32,23.5],[820,28,20,-26,22],[846,28,19,-22,23],[866,28,18,-20,23]],
+  head:[[4,0,8,-20,7,2],[10,0,22,-32,24,2.2],[22,0,34,-47,36,2.2],[40,0,40,-58,42,2.3],[60,0,46,-58,43,2.3],[78,0,50,-54,41,2.3],[94,0,48,-44,37,2.3],[108,0,45,-34,33,2.3],[122,0,40,-26,27,2.3],[134,0,32,-20,18,2.2],[142,0,18,-12,8,2]],
+  hair:[[0,0,10,-24,9,2],[6,0,25,-37,27,2.2],[18,0,33,-52,41,2.2],[36,0,34,-62,45,2.3],[56,0,40,-63,46,2.3],[72,0,44,-60,44,2.3],[86,0,40,-52,40,2.3],[98,0,30,-44,33,2.3],[104,0,20,-36,22,2]],
+  foot:[[-20,27,14,22],[-13,27,18,36],[-4,27,21,48],[10,27,22,44],[26,27,24,32],[44,27,27,22],[60,27,27,15],[68,27,25,11],[74,27,20,7]]
+};
+const mir=(rows,sx)=>rows.map(r=>[r[0],r[1]*sx,...r.slice(2)]);
 function buildSkin(){
-  const add=(geo,spec,side,rigidBone)=>{
-    const mat=skinMat();
-    if(rigidBone){const m=new THREE.Mesh(geo,mat);m.position.copy(REST[rigidBone]).multiplyScalar(-1);m.renderOrder=-1;rig[rigidBone].add(m);skinMeshes.push(m);}
-    else{const m=makeSoft(geo,spec,side,mat,{skin:true});m.renderOrder=-1;skinMeshes.push(m);}
+  const add=(geo,spec,side,rigidBone,tone,order=-1)=>{
+    const mat=skinMat(tone);
+    if(rigidBone){const m=new THREE.Mesh(geo,mat);m.position.copy(REST[rigidBone]).multiplyScalar(-1);m.renderOrder=order;rig[rigidBone].add(m);skinMeshes.push(m);}
+    else{const m=makeSoft(geo,spec,side,mat,{skin:true});m.renderOrder=order;skinMeshes.push(m);}
   };
-  // 머리
-  add(ellGeo([0,470-64,2],[42,55,48],0,24),null,null,'head');
-  // 목
-  add(taperGeo([0,470-110,-2],[0,470-160,-8],17,22,16,6),'trunk','M');
-  // 몸통 (단면을 쌓아 올린 loft)
-  const lv=[[150,40,26,-6],[160,70,38,-4],[176,96,48,-4],[200,92,54,0],[230,80,56,2],[262,74,54,2],[300,68,50,2],[346,62,46,2],[385,74,52,2],[420,88,56,2],[455,92,56,0],[480,86,50,-2]];
-  {const pos=[],idx=[],R=24;
-    lv.forEach(([y,hw,hd,zc])=>{for(let j=0;j<R;j++){const an=j/R*Math.PI*2;pos.push(Math.cos(an)*hw,470-y,zc+Math.sin(an)*hd);}});
-    for(let i=0;i<lv.length-1;i++)for(let j=0;j<R;j++){const a=i*R+j,b=i*R+(j+1)%R,c=(i+1)*R+j,d=(i+1)*R+(j+1)%R;idx.push(a,c,b,b,c,d);}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();add(g,'trunk','M');}
+  const ell=(c,r)=>ellGeo(c,r,0,18);
+  const merge=a=>mergeGeos(a);
+  // 머리: 두개골 + 코 + 귀 + 눈/눈썹/입 + 짧은 머리
+  add(merge([ringsGeo(BODY_ROWS.head,{R:36,step:8}),ell([0,470-92,52],[6.5,14,10]),ell([43,470-74,-8],[4.5,13,9]),ell([-43,470-74,-8],[4.5,13,9]),ell([0,470-104,46],[8,4,5]),ell([0,470-120,44],[12,5,5])]),null,null,'head',SKIN_TONE);
+  add(merge([ell([15,470-76,50.5],[6,3.2,2.5]),ell([-15,470-76,50.5],[6,3.2,2.5]),ell([15,470-67,49],[8,1.6,2.4]),ell([-15,470-67,49],[8,1.6,2.4]),ell([0,470-113,45],[10,1.3,2])]),null,null,'head',DARK_TONE,-1);
+  add(ringsGeo(BODY_ROWS.hair,{R:36,step:8}),null,null,'head',HAIR_TONE);
+  // 목·몸통
+  add(ringsGeo(BODY_ROWS.neck,{R:24}),'trunk','M',null,SKIN_TONE);
+  add(ringsGeo(BODY_ROWS.torso,{R:36,step:9}),'trunk','M',null,SKIN_TONE);
+  // 가슴근육
+  add(merge([ell([36,470-214,52],[32,22,11]),ell([-36,470-214,52],[32,22,11])]),null,null,'chest',SKIN_TONE);
   for(const [s,sx] of [['L',1],['R',-1]]){
-    add(taperGeo([sx*86,470-198,-3],[sx*105,470-358,-3],25,22),'arm',s);
-    add(taperGeo([sx*105,470-358,-3],[sx*118,470-490,-3],22,17),'arm',s);
-    add(ellGeo([sx*118+sx*2,-50,-3],[19,40,12],0,16),null,null,'hand'+s);
-    add(taperGeo([sx*44,470-455,3],[sx*27,470-676,2],46,26),'leg:380:450',s);
-    add(taperGeo([sx*27,470-684,2],[sx*28,470-846,-2],25,20),'leg:380:450',s);
-    add(ellGeo([sx*28,FLOOR_Y+20,24],[25,20,62],0,16),null,null,'foot'+s);
+    add(ringsGeo(mir(BODY_ROWS.arm,sx),{R:28}),'arm2',s,null,SKIN_TONE);
+    // 손: 손바닥 + 손가락 5개
+    const P=(x,y,z=-3)=>new V3(sx*x,470-y,z);
+    const hand=[ringsGeo(mir(BODY_ROWS.palm,sx),{R:20,step:8})];
+    [[125.8,543.6,127,586,4.3],[117.6,547,118.5,595,4.5],[110.3,544,107.8,589,4.2],[103.7,538.6,100.4,574.7,3.8]].forEach(([x1,y1,x2,y2,r])=>hand.push(capsuleGeo(P(x1,y1),P(x2,y2),r,8)));
+    hand.push(capsuleGeo(P(123,507),P(136,533),6.2,8),capsuleGeo(P(136,533),P(146,563),5,8));
+    add(merge(hand),'hand',s,null,SKIN_TONE);
+    // 다리 + 무릎뼈 볼록
+    add(ringsGeo(mir(BODY_ROWS.leg,sx),{R:28,step:12}),'leg:380:450',s,null,SKIN_TONE);
+    add(ell([sx*27,470-678,29],[13,15,6]),null,null,'shin'+s,SKIN_TONE);
+    // 발 + 발가락
+    const ft=[footGeo(BODY_ROWS.foot.map(r=>[r[0],sx*r[1],...r.slice(2)]))];
+    [[5,60,90,7.5],[18,62,86,5.6],[29,62,83,5.1],[40,61,80,4.6],[50,60,77,4.2]].forEach(([x,z1,z2,r])=>ft.push(capsuleGeo(new V3(sx*x,FLOOR_Y+r+.4,z1),new V3(sx*x,FLOOR_Y+r*.85+.4,z2),r,8)));
+    add(merge(ft),null,null,'foot'+s,SKIN_TONE);
   }
 }
 
@@ -350,17 +494,18 @@ function stressLv(id,side){
 function applyStyle(){
   const hasSel=state.sel!=null,hasStress=state.stress&&Object.keys(state.stress).length>0;
   for(const id in struct3){
-    const st=struct3[id],layer=st.def.layer,on=state.layers[layer];
+    const st=struct3[id],layer=st.def.layer,on0=state.layers[layer];
     for(const side in st.sides){
       const e=st.sides[side];
-      e.meshes.forEach(m=>m.visible=on);
-      const sel=state.sel===id,lv=stressLv(id,side);
+      const sel=state.sel===id,lv=stressLv(id,side),on=on0||(layer==='muscle'&&(sel||lv>0));
+      e.meshes.forEach(m=>{m.visible=on;});
       let col=LAYER_COL[layer],op=1,em=0x000000;
       if(sel){col=SEL_COL;em=0x7a1236;}
       else if(lv){col=STRESS_COL[lv];em=lv===3?0x6a0a0a:0x4a2a00;}
       else{
         if(hasSel)op=.12;else if(hasStress)op=.26;
         if(layer==='bone')op*=state.boneOp;
+        if(layer==='muscle')op*=state.muscleOp;
       }
       if(!sel&&!lv&&ALPHA[id])op*=ALPHA[id];
       e.mat.color.setHex(col);e.mat.opacity=op;e.mat.transparent=op<.999;e.mat.depthWrite=op>.45;
@@ -368,6 +513,9 @@ function applyStyle(){
       if(e.dark){e.dark.opacity=Math.min(1,op+.1);e.dark.transparent=op<.999;}
     }
   }
+  const eff=state.skinOp*((hasSel||hasStress)?.3:1),solid=state.skin&&eff>.97;
+  state.skinSolid=solid;
+  skinMats.forEach(m=>{m.uniforms.s.value=eff;m.transparent=!solid;m.depthWrite=solid;});
   skinMeshes.forEach(m=>m.visible=state.skin);
   updateMarkers();
 }
@@ -457,7 +605,7 @@ function flyCam(to,ms=600){
   const from={theta:cam.theta,phi:cam.phi,dist:cam.dist,tx:cam.target.x,ty:cam.target.y,tz:cam.target.z};
   // theta는 가까운 방향으로 회전
   let dt=to.theta-from.theta;if(to.theta!==undefined){dt=((dt+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;}
-  camTween={t0:performance.now(),dur:ms,from,to:{theta:from.theta+dt,phi:to.phi??from.phi,dist:to.dist??from.dist,tx:to.tx??from.tx,ty:to.ty??from.ty,tz:to.tz??from.tz}};
+  camTween={t0:performance.now(),dur:Math.max(1,ms),from,to:{theta:from.theta+dt,phi:to.phi??from.phi,dist:to.dist??from.dist,tx:to.tx??from.tx,ty:to.ty??from.ty,tz:to.tz??from.tz}};
 }
 function frameBody(viewName,ms=700){
   modelRoot.updateMatrixWorld(true);
@@ -484,9 +632,10 @@ const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
 function pickAt(cx,cy){
   const r=canvas.getBoundingClientRect();mouse.set((cx-r.left)/r.width*2-1,-((cy-r.top)/r.height)*2+1);
   ray.setFromCamera(mouse,camera);
-  const list=pickables.filter(m=>m.visible||m.userData.proxy&&state.layers[m.userData.layer]);
-  const hits=ray.intersectObjects(list.filter(m=>state.layers[m.userData.layer]),false);
+  const list=pickables.filter(m=>m.userData.proxy?state.layers[m.userData.layer]:m.visible);
+  const hits=ray.intersectObjects(list,false);
   if(!hits.length)return null;
+  if(state.skinSolid){const sh=ray.intersectObjects(skinMeshes,false);if(sh.length&&sh[0].distance<hits[0].distance-.03)return null;}
   // 가는 신경·인대(프록시)가 뼈보다 우선
   const pri=hits.find(h=>h.object.userData.proxy&&h.distance<hits[0].distance+1.2)||hits[0];
   return pri.object.userData;
@@ -566,7 +715,9 @@ return {
   setStress(m){state.stress=m;applyStyle();},
   setLayer(l,on){state.layers[l]=on;applyStyle();},
   setBoneOpacity(v){state.boneOp=v;applyStyle();},
+  setMuscleOpacity(v){state.muscleOp=v;applyStyle();},
   setSkin(on){state.skin=on;applyStyle();},
+  setSkinOpacity(v){state.skinOp=v;applyStyle();},
   setInjuries(list){state.injuries=list;updateMarkers();},
   view(name){frameBody(name);},
   focus(id,side){

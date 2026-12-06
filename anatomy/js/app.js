@@ -5,7 +5,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BY=Object.fromEntries(STRUCT.map(s=>[s.id,s]));
 const short=n=>n.replace(/\s*\(.*$/,'');
-const LAYNAME={bone:'골격',lig:'인대',nerve:'신경'};
+const LAYNAME={bone:'골격',lig:'인대',nerve:'신경',muscle:'근육'};
+const LAYERS=['bone','lig','nerve','muscle'];
+const LAYBOX={bone:'#t-bone',lig:'#t-lig',nerve:'#t-nerve',muscle:'#t-muscle'};
 const SIDEKO={L:'왼쪽',R:'오른쪽',B:'양쪽',M:'정중앙'};
 const LVCOL={1:'var(--l1)',2:'var(--l2)',3:'var(--l3)'};
 const LVNAME={1:'낮음',2:'중간',3:'높음'};
@@ -57,8 +59,12 @@ function refresh3D(){E3.setStress(stressMap());E3.select(selId);syncMarkers();}
 function syncMarkers(){E3.setInjuries(LOG.map(i=>({...i})));}
 
 /* ---------- 선택 ---------- */
+function ensureLayer(id){
+  const l=BY[id]&&BY[id].layer,cb=l&&$(LAYBOX[l]);
+  if(cb&&!cb.checked){cb.checked=true;E3.setLayer(l,true);}
+}
 function selectStruct(id,o={}){
-  selId=id;selSide=o.side||null;
+  selId=id;selSide=o.side||null;if(id)ensureLayer(id);
   E3.select(id);
   if(id&&o.focus)E3.focus(id,o.side&&o.side!=='M'?o.side:undefined);
   renderRight();markList();
@@ -78,6 +84,8 @@ function setTab(t){
   tab=t;confirmDel=null;
   if(t!=='pose'&&poseId){poseId=null;E3.setPose({},true,{view:'front'});}
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  const rw=$('#realwrap');rw.hidden=t!=='real';
+  if(t==='real'){const f=$('#realframe');if(!f.getAttribute('src'))f.src='https://sketchfab.com/models/337822a2d4bb43358c653dcf425e28ec/embed?autostart=0&transparent=1&ui_infos=0&ui_start=0&scrollwheel=1';}
   refresh3D();renderLeftTop();renderList();renderRight();renderPosebar();
 }
 
@@ -86,17 +94,19 @@ function renderLeftTop(){
   const L=$('#left');
   if(!L.querySelector('#lt')){L.innerHTML='<div id="lt"></div><div id="list"></div>';}
   const lt=$('#lt');
-  if(tab==='anat'){
+  if(tab==='real'){
+    lt.innerHTML='<div class="sec"><h3>실사 골격 3D</h3><p style="color:var(--mut);font-size:12.5px;margin:0">Artec 3D가 3D 스캔으로 만든 고해상도 인체 골격 모델입니다. 드래그로 회전, 휠로 확대하며 실제 뼈의 형태를 살펴보세요.<br><br>이 모델은 외부(Sketchfab) 뷰어라서 인대·신경 표시, 자세 취하기, 부상 마커와는 연동되지 않습니다. 그 기능은 ①~④ 탭의 자체 3D 모델에서 쓰세요.</p></div>';
+  }else if(tab==='anat'){
     lt.innerHTML=`<div class="sec"><h3>이름으로 찾기</h3><input class="srch" id="q" type="search" placeholder="예: 정중신경, 십자인대, 대퇴골…" autocomplete="off" value="${esc(q)}"></div>`;
   }else if(tab==='pose'){
     lt.innerHTML=`<div class="sec"><h3>종목별 동작</h3><div class="chips" id="chips-pose">${['전체',...SPORTS].map(s=>`<button class="chip${s===poseSport?' on':''}" data-ps="${s}">${s}</button>`).join('')}</div>
-    <p style="color:var(--mut);font-size:12px;margin:8px 0 0">동작을 누르면 3D 모델이 그 자세를 취하고, 부하가 걸리는 뼈·인대·신경이 <b style="color:var(--l2)">노랑~빨강</b>으로 표시됩니다.</p></div>`;
+    <p style="color:var(--mut);font-size:12px;margin:8px 0 0">동작을 누르면 3D 모델이 그 자세를 취하고, 부하가 걸리는 뼈·인대·신경·근육이 <b style="color:var(--l2)">노랑~빨강</b>으로 표시됩니다.</p></div>`;
   }else if(tab==='guide'){
     lt.innerHTML=`<div class="sec"><h3>부상 사전 (격투기 빈발 부상)</h3><input class="srch" id="q" type="search" placeholder="예: 십자인대, 갈비뼈, 어깨, 힐훅…" autocomplete="off" value="${esc(q)}">
     <div class="chips">${['전체',...CATS].map(s=>`<button class="chip${s===guideCat?' on':''}" data-gc="${s}">${s}</button>`).join('')}</div>
     <div class="chips">${['전체',...SPORTS].map(s=>`<button class="chip${s===guideSport?' on':''}" data-gs="${s}">${s}</button>`).join('')}</div></div>`;
   }else{
-    const opts=['bone','lig','nerve'].map(l=>`<optgroup label="${LAYNAME[l]}">${STRUCT.filter(s=>s.layer===l).map(s=>`<option value="${s.id}"${s.id===form.struct?' selected':''}>${esc(short(s.ko))}</option>`).join('')}</optgroup>`).join('');
+    const opts=LAYERS.map(l=>`<optgroup label="${LAYNAME[l]}">${STRUCT.filter(s=>s.layer===l).map(s=>`<option value="${s.id}"${s.id===form.struct?' selected':''}>${esc(short(s.ko))}</option>`).join('')}</optgroup>`).join('');
     const mid=BY[form.struct]&&BY[form.struct].mid;
     lt.innerHTML=`<div class="form">
       <div style="font-size:12px;color:var(--mut)">새 부상 기록 — 3D 모델에서 부위를 직접 눌러도 선택됩니다.</div>
@@ -114,9 +124,10 @@ function renderLeftTop(){
 }
 function renderList(){
   const el=$('#list');let html='';
+  if(tab==='real'){el.innerHTML='';return;}
   if(tab==='anat'){
     const qq=q.trim().toLowerCase();let n=0;
-    for(const lay of ['bone','lig','nerve']){
+    for(const lay of LAYERS){
       const items=STRUCT.filter(s=>s.layer===lay&&(!qq||(s.ko+' '+s.en+' '+s.region+' '+s.id).toLowerCase().includes(qq)));
       if(!items.length)continue;n+=items.length;
       html+=`<div class="grp" style="--c:var(--${lay})"><i></i>${LAYNAME[lay]} · ${items.length}</div>`;
@@ -225,16 +236,23 @@ function logSummary(){
   ${risky.size?`<h4>조심해야 할 동작 (부하 ‘중간’ 이상)</h4><ul class="stl">${[...risky.values()].map(e=>`<li data-go-pose="${e.p.id}"><span class="dot" style="background:var(--l2)"></span><span><b>${esc(e.p.ko)}</b> <span class="why">· ${[...e.names].map(esc).join(', ')}</span></span></li>`).join('')}</ul>`:'<p class="desc">진행 중인 부상과 겹치는 고부하 동작이 없습니다.</p>'}
   <p class="desc" style="font-size:12px;color:var(--mut)">복귀 단계와 허용 동작은 반드시 담당 의료진·코치와 함께 정하세요. 이 목록은 앱에 입력된 일반 정보에 따른 참고용입니다.</p>`;
 }
+function realCard(){
+  return `<h2 style="margin-top:0">인간의 골격 (실사 3D 스캔)</h2>
+  <p class="desc">실제 골격을 스캔한 고해상도 모델로, 자체 모델보다 뼈의 굴곡·돌기·관절면이 정확합니다. 뼈 이름과 위치를 눈으로 익히는 용도로 보세요.</p>
+  <div class="note"><b>출처·저작권</b><a href="https://sketchfab.com/models/337822a2d4bb43358c653dcf425e28ec" target="_blank" rel="noopener" style="color:#8fb8ff">인간의 골격 3D model</a> by <a href="https://www.artec3d.com/" target="_blank" rel="noopener" style="color:#8fb8ff">Artec 3D</a> (<a href="https://www.artec3d.com/ko/3d-models/human-skeleton-hd" target="_blank" rel="noopener" style="color:#8fb8ff">모델 페이지</a>). 모델의 저작권과 이용 조건은 원 제작자에게 있으며, 이 앱은 Sketchfab 공식 임베드로 표시만 합니다.</div>
+  <div class="hint" style="margin-top:12px">부상 위치·인대·신경·동작 자세는 ①~④ 탭에서 확인하세요.</div>`;
+}
 function intro(){
   return `<div class="hint"><h2 style="margin-top:0">구조물을 선택해 보세요</h2>
-  <p>3D 모델을 <b>드래그로 회전</b>, 휠/핀치로 확대, Shift+드래그(또는 우클릭 드래그)로 이동합니다. 위쪽 버튼으로 앞·뒤·옆 모습으로 바로 전환합니다.</p>
-  <ul><li><b>해부 탐색</b> — 뼈·인대·신경을 눌러 이름·기능·관련 부상을 확인</li><li><b>동작별 자세</b> — 잽·킥·테이크다운·관절기 자세를 취하고 부하 부위 확인</li><li><b>부상 사전</b> — 격투기 빈발 부상의 원인·증상·응급 신호</li><li><b>내 부상 기록</b> — 부위별 부상 추적과 위험 동작 경고</li></ul></div>`;
+  <p>3D 모델을 <b>드래그로 회전</b>, 휠/핀치로 확대, Shift+드래그(또는 우클릭 드래그)로 이동합니다. 위쪽 버튼으로 앞·뒤·옆 모습으로 바로 전환하고, 아래 <b>근육</b> 체크로 근육층을 켜고 끕니다.</p>
+  <ul><li><b>해부 탐색</b> — 뼈·인대·신경·근육을 눌러 이름·기능·관련 부상을 확인</li><li><b>동작별 자세</b> — 잽·킥·테이크다운·관절기 자세를 취하고 부하 부위 확인</li><li><b>부상 사전</b> — 격투기 빈발 부상의 원인·증상·응급 신호</li><li><b>내 부상 기록</b> — 부위별 부상 추적과 위험 동작 경고</li></ul></div>`;
 }
 function renderRight(){
   let h='';
   if(tab==='pose'&&poseId)h+=poseCard(POSE_BY[poseId]);
   else if(tab==='guide'&&guideId)h+=injCard(INJ_BY[guideId]);
   else if(tab==='log')h+=logSummary();
+  else if(tab==='real')h+=realCard();
   if(selId)h+=structCard(selId);
   if(!h)h=intro();
   $('#right').innerHTML=h+DISC;
@@ -324,6 +342,8 @@ document.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='q'){q=t.value;renderList();}
   else if(t.id==='bop')E3.setBoneOpacity(t.value/100);
+  else if(t.id==='mop')E3.setMuscleOpacity(t.value/100);
+  else if(t.id==='sop')E3.setSkinOpacity(t.value/100);
   else if(t.id==='f-note')form.note=t.value;
 });
 document.addEventListener('change',e=>{
@@ -337,6 +357,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='t-bone')E3.setLayer('bone',t.checked);
   else if(t.id==='t-lig')E3.setLayer('lig',t.checked);
   else if(t.id==='t-nerve')E3.setLayer('nerve',t.checked);
+  else if(t.id==='t-muscle')E3.setLayer('muscle',t.checked);
   else if(t.id==='t-skin')E3.setSkin(t.checked);
 });
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&(e.target.tagName!=='INPUT')){selectStruct(null);}});

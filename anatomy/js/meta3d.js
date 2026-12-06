@@ -93,12 +93,13 @@ const THICK={sternum:9,scapula:7,pelvis:11,sacrum:26,coccyx:8,face:16,iom_arm:1.
 const BONE={
   scapula:'chest',cspine:'neck',tspine:'chest',lspine:'spine',sacrum:'hips',coccyx:'hips',pelvis:'hips',pubicsym:'hips',
   ribs:'chest',costal:'chest',sternum:'chest',clavicle:'chest',skull:'head',face:'head',mandible:'head',
-  humerus:'upperarm',radius:'forearm',ulna:'forearm',carpals:'hand',metacarpals:'hand',phalanges_h:'hand',
+  humerus:'upperarm',radius:'forearm',ulna:'forearm',carpals:'hand',metacarpals:'hand',
   femur:'thigh',patella:'shin',tibia:'shin',fibula:'shin',tarsals:'foot',metatarsals:'foot',phalanges_f:'foot',
   sc:'chest',ac:'chest',cc:'chest',ca:'chest',gh:'upperarm',annular:'forearm',fr:'hand',inguinal:'hips',si:'hips',menisci:'shin',
   brain:'head',trigeminal:'head',intercostal:'chest'
 };
 const SKIN={
+  phalanges_h:'hand',
   all:'trunk',cord:'trunk',spinalnerves:'trunk',vagus:'trunk',phrenic:'trunk',lumbarplexus:'trunk',sacralplexus:'trunk',
   brachial:'arm',axillary:'arm',msc:'arm',median:'arm',ulnar:'arm',radial:'arm',ucl_e:'arm',rcl_e:'arm',iom_arm:'arm',
   femoral:'leg:380:450',lfcn:'leg:380:450',obturator:'leg:400:470',saphenous:'leg:380:450',
@@ -109,9 +110,9 @@ const SKIN={
 
 // 3D 전용 추가 도형 (spinous process 등). cap=캡슐(X1,Y1,Z1,X2,Y2,Z2,r), sph=구
 const EXTRA={
-  cspine:()=>{const a=[],W=[30,18,18,19,20,22,25];for(let k=0;k<7;k++){const y=114+k*8.4,z=zS(y);a.push({t:'cap',a:[0,470-y,z-W[k]*.42,0,470-y-7,z-W[k]*.42-14],r:2.1});}return a;},
-  tspine:()=>{const a=[];for(let k=0;k<12;k++){const y=170+k*10.8,z=zS(y),w=24+k*.75;a.push({t:'cap',a:[0,470-y,z-w*.42,0,470-y-12,z-w*.42-16],r:2.5});}return a;},
-  lspine:()=>{const a=[];for(let k=0;k<5;k++){const y=302+k*18,z=zS(y),w=36+k*.6;a.push({t:'cap',a:[0,470-y,z-w*.42,0,470-y-5,z-w*.42-16],r:3.6});}return a;},
+  cspine:()=>{const a=[],W=[30,18,18,19,20,22,25];for(let k=0;k<7;k++){const y=114+k*8.4,z=zS(y);a.push({t:'cap',a:[0,470-y,z-W[k]*.42,0,470-y-7,z-W[k]*.42-9],r:2.1});}return a;},
+  tspine:()=>{const a=[];for(let k=0;k<12;k++){const y=170+k*10.8,z=zS(y),w=24+k*.75;a.push({t:'cap',a:[0,470-y,z-w*.42,0,470-y-12,z-w*.42-10],r:2.5});}return a;},
+  lspine:()=>{const a=[];for(let k=0;k<5;k++){const y=302+k*18,z=zS(y),w=36+k*.6;a.push({t:'cap',a:[0,470-y,z-w*.42,0,470-y-5,z-w*.42-10],r:3.6});}return a;},
   scapula:sg=>[{t:'cap',a:[sg*42,470-190,-50,sg*100,470-170,-12],r:3.4}],
   face:sg=>sg===0?[{t:'sph',a:[-14,470-74,33],r:7.5,mat:'dark'},{t:'sph',a:[14,470-74,33],r:7.5,mat:'dark'},{t:'sph',a:[0,470-89,40],r:3.4,mat:'dark'}]:[]
 };
