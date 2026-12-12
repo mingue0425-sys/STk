@@ -99,7 +99,7 @@ function renderLeftTop(){
   }else if(tab==='anat'){
     lt.innerHTML=`<div class="sec"><h3>이름으로 찾기</h3><input class="srch" id="q" type="search" placeholder="예: 정중신경, 십자인대, 대퇴골…" autocomplete="off" value="${esc(q)}"></div>`;
   }else if(tab==='pose'){
-    lt.innerHTML=`<div class="sec"><h3>종목별 동작</h3><div class="chips" id="chips-pose">${['전체',...SPORTS].map(s=>`<button class="chip${s===poseSport?' on':''}" data-ps="${s}">${s}</button>`).join('')}</div>
+    lt.innerHTML=`<div class="sec"><h3>종목별 동작</h3><div class="chips" id="chips-pose">${['전체',...POSE_SPORTS].map(s=>`<button class="chip${s===poseSport?' on':''}" data-ps="${s}">${s}</button>`).join('')}</div>
     <p style="color:var(--mut);font-size:12px;margin:8px 0 0">동작을 누르면 3D 모델이 그 자세를 취하고, 부하가 걸리는 뼈·인대·신경·근육이 <b style="color:var(--l2)">노랑~빨강</b>으로 표시됩니다.</p></div>`;
   }else if(tab==='guide'){
     lt.innerHTML=`<div class="sec"><h3>부상 사전 (격투기 빈발 부상)</h3><input class="srch" id="q" type="search" placeholder="예: 십자인대, 갈비뼈, 어깨, 힐훅…" autocomplete="off" value="${esc(q)}">

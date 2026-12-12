@@ -552,11 +552,14 @@ function updateMarkers(){
 }
 
 /* ---------- 자세 ---------- */
-const cur={},tgt={},rootCur={r:[0,0,0],p:[0,0,0]},rootTgt={r:[0,0,0],p:[0,0,0]};
+const cur={},tgt={},rootCur={r:[0,0,0],p:[0,0,0],lift:0},rootTgt={r:[0,0,0],p:[0,0,0],lift:0,bar:false};
+let barMesh=null;
 const GROUND=[ // 접지 판정용 표면 점 (뼈 이름, 휴식 좌표 px)
   ['footL',[28,-413,-44]],['footL',[28,-413,88]],['footR',[-28,-413,-44]],['footR',[-28,-413,88]],
   ['head',[0,410,-52]],['chest',[0,240,-58]],['chest',[62,285,-52]],['chest',[-62,285,-52]],['hips',[0,40,-52]],['hips',[40,20,-40]],['hips',[-40,20,-40]],
-  ['thighL',[44,-60,-26]],['thighR',[-44,-60,-26]],['handL',[116,-50,10]],['handR',[-116,-50,10]]
+  ['thighL',[44,-60,-26]],['thighR',[-44,-60,-26]],['handL',[116,-50,10]],['handR',[-116,-50,10]],
+  // 엎드린 자세(푸시업·플랭크)용 앞면 점
+  ['chest',[0,240,58]],['hips',[0,40,50]],['thighL',[44,-60,48]],['thighR',[-44,-60,48]],['head',[0,410,50]],['shinL',[27,-215,32]],['shinR',[-27,-215,32]]
 ];
 function poseAnglesFrom(pose){
   const t={};boneNames.forEach(n=>t[n]=[0,0,0]);
@@ -572,23 +575,32 @@ function applyAngles(){
   modelRoot.position.y=0;modelRoot.updateMatrixWorld(true);
   let low=1e9;const T=new THREE.Matrix4(),v=new V3();
   for(const [bn,p] of GROUND){T.makeTranslation(-REST[bn].x,-REST[bn].y,-REST[bn].z);const m=new THREE.Matrix4().multiplyMatrices(rig[bn].matrixWorld,T);v.set(...p).applyMatrix4(m);low=Math.min(low,v.y);}
-  modelRoot.position.y=FLOOR_Y*S-low;
+  modelRoot.position.y=FLOOR_Y*S-low+(rootCur.lift||0)*S;
+  placeBar();
   skinUpdate();updateMarkers();
+}
+// 매달리기 동작(턱걸이)용 철봉: 두 손 위치에 맞춰 가로로 놓는다
+function placeBar(){
+  if(!barMesh){barMesh=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,2.6,14),new THREE.MeshStandardMaterial({color:0xc4cfdb,roughness:.4,metalness:.6}));barMesh.rotation.z=Math.PI/2;scene.add(barMesh);}
+  barMesh.visible=!!rootTgt.bar;if(!rootTgt.bar)return;
+  modelRoot.updateMatrixWorld(true);
+  const a=rig.handL.localToWorld(new V3(116,-62,-3).sub(REST.handL)),b=rig.handR.localToWorld(new V3(-116,-62,-3).sub(REST.handR));
+  barMesh.position.copy(a.add(b).multiplyScalar(.5));
 }
 function setPose(pose,animate=true,opt={}){
   const a=poseAnglesFrom(pose||{});
   const rp=(pose&&pose.root)||{};
-  rootTgt.r=(rp.r||[0,0,0]).map(v=>v*Math.PI/180);rootTgt.p=rp.p||[0,0,0];
-  const from={},rf={r:rootCur.r.slice(),p:rootCur.p.slice()};
+  rootTgt.r=(rp.r||[0,0,0]).map(v=>v*Math.PI/180);rootTgt.p=rp.p||[0,0,0];rootTgt.lift=rp.lift||0;rootTgt.bar=!!rp.bar;
+  const from={},rf={r:rootCur.r.slice(),p:rootCur.p.slice(),lift:rootCur.lift};
   boneNames.forEach(n=>from[n]=cur[n].slice());
-  if(!animate){boneNames.forEach(n=>cur[n]=a[n].slice());rootCur.r=rootTgt.r.slice();rootCur.p=rootTgt.p.slice();applyAngles();if(opt.view)frameBody(opt.view,0);return;}
+  if(!animate){boneNames.forEach(n=>cur[n]=a[n].slice());rootCur.r=rootTgt.r.slice();rootCur.p=rootTgt.p.slice();rootCur.lift=rootTgt.lift;applyAngles();if(opt.view)frameBody(opt.view,0);return;}
   tween={t0:performance.now(),dur:750,from,rf,to:a,view:opt.view};
 }
 function stepTween(now){
   if(!tween)return;
   let k=Math.min(1,(now-tween.t0)/tween.dur);const e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   for(const n of boneNames)cur[n]=tween.from[n].map((v,i)=>v+(tween.to[n][i]-v)*e);
-  rootCur.r=tween.rf.r.map((v,i)=>v+(rootTgt.r[i]-v)*e);rootCur.p=tween.rf.p.map((v,i)=>v+(rootTgt.p[i]-v)*e);
+  rootCur.r=tween.rf.r.map((v,i)=>v+(rootTgt.r[i]-v)*e);rootCur.p=tween.rf.p.map((v,i)=>v+(rootTgt.p[i]-v)*e);rootCur.lift=tween.rf.lift+(rootTgt.lift-tween.rf.lift)*e;
   applyAngles();if(k>=1){const v=tween.view;tween=null;if(v)frameBody(v);}
 }
 
