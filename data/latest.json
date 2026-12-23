@@ -1,6 +1,6 @@
 {
- "as_of": "2026-12-21",
- "generated": "2026-12-22T03:22:54",
+ "as_of": "2026-12-22",
+ "generated": "2026-12-23T02:33:30",
  "horizons": {
   "1m": {
    "ok": 20,
@@ -13,12 +13,33 @@
  },
  "errors": [],
  "data_warnings": [],
- "meta_patched": [],
+ "meta_patched": [
+  "AAPL",
+  "AMD",
+  "AMZN",
+  "AVGO",
+  "BRK-B",
+  "COST",
+  "GOOGL",
+  "JPM",
+  "KO",
+  "LLY",
+  "META",
+  "MSFT",
+  "NFLX",
+  "NVDA",
+  "PFE",
+  "TSLA",
+  "UNH",
+  "V",
+  "WMT",
+  "XOM"
+ ],
  "render_errors": [],
  "news": {
   "symbols_with_news": 20,
-  "headlines": 377,
-  "new_archived": 347,
+  "headlines": 375,
+  "new_archived": 308,
   "filings": 0,
   "errors": 0
  },
