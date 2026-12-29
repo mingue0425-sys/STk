@@ -1,6 +1,6 @@
 {
- "as_of": "2026-12-24",
- "generated": "2026-12-26T02:24:56",
+ "as_of": "2026-12-28",
+ "generated": "2026-12-29T04:15:00",
  "horizons": {
   "1m": {
    "ok": 20,
@@ -17,8 +17,8 @@
  "render_errors": [],
  "news": {
   "symbols_with_news": 20,
-  "headlines": 370,
-  "new_archived": 169,
+  "headlines": 386,
+  "new_archived": 346,
   "filings": 0,
   "errors": 0
  },
