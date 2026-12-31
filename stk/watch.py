@@ -23,7 +23,8 @@ import pandas as pd
 from .data import DataError, get_history, normalize_symbol
 from .forecast import Forecast, run_forecast
 from .html_report import CSS as REPORT_CSS
-from .html_report import render_html
+from .html_report import market_caution_html, render_html
+from .market import selloff_caution
 from .narrative import narrative_text
 from .nyse import sessions_between
 from .report import DISCLAIMER, money, pct
@@ -392,6 +393,7 @@ def render_dashboard(
   <p class="meta">기준일 {as_of:%Y-%m-%d} · 생성 {generated:%Y-%m-%d %H:%M} {('· ' + html.escape(market_txt)) if market_txt else ''}</p>
   {nav_html}
 </header>
+{market_caution_html(market)}
 <section class="card"><div class="kpis five">{tiles}</div></section>
 {_track_card(track)}
 <section class="card">
@@ -498,6 +500,9 @@ def render_markdown_summary(
     market = ok[0].forecast.market if ok else None
     if market is not None and market.vix is not None:
         meta += f" · 시장 스트레스 {market.stress:+.2f} ({market.label}) · VIX {market.vix:.1f}"
+    caution = selloff_caution(market)
+    if caution:
+        meta += f"\n\n> ⚠ {caution}"
     lines += [meta, "", "| 종목 | 현재가 | 전체 흐름 | 상승확률 | 직전 대비 | 기대수익률 | 90% 범위 | 95% VaR | 현재 국면 | 섹터 | 다음 실적(추정) |",
               "|---|---:|---|---:|---:|---:|---:|---:|---|---|---|"]
     for it in items:

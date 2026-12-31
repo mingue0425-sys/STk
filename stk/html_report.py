@@ -15,6 +15,7 @@ import math
 import numpy as np
 
 from .forecast import QUANTILES, Forecast
+from .market import BAND_STUDY_URL, selloff_caution
 from .narrative import narrative_text
 from .report import (
     DISCLAIMER,
@@ -38,6 +39,14 @@ HISTORY_DAYS = 252
 
 def _e(text) -> str:
     return html.escape(str(text), quote=True)
+
+
+def market_caution_html(market) -> str:
+    """시장 단위 주의 (하락 직후 단기 범위) — 종목 데이터 경고와 별개로 페이지에 한 번만 표시."""
+    msg = selloff_caution(market)
+    if not msg:
+        return ""
+    return f'<p class="warn" role="note">⚠ {_e(msg)} <a href="{_e(BAND_STUDY_URL)}">근거</a></p>'
 
 
 def _r(values, nd: int = 2) -> list:
@@ -266,6 +275,7 @@ def render_html(fc: Forecast, prices) -> str:
 </header>
 
 {"".join(f'<p class="warn" role="note">⚠ 데이터 점검: {_e(wm)}</p>' for wm in fc.data_warnings)}
+{market_caution_html(fc.market)}
 <section class="card hero">
   <div class="verdict">
     <div class="verdict-label">전체 흐름</div>
