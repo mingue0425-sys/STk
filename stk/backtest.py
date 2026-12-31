@@ -15,9 +15,10 @@ import pandas as pd
 
 from .analysis import TRADING_DAYS
 from .data import risk_free_at
-from .forecast import run_forecast
+from .forecast import LOG_QUANTILES, run_forecast
 from .market import market_context
 from .report import bar, pct, table
+from .tracking import _pit, naive_log_quantiles, quantile_score
 
 
 @dataclass
@@ -67,9 +68,13 @@ def walk_forward(
     use_market: bool = True,
     min_history: int = 2 * TRADING_DAYS,
     progress: bool = False,
+    checkpoint: int | None = None,
     **forecast_kwargs,
 ) -> BacktestResult:
-    """각 예측 시점에는 그 시점까지의 가격·시장 데이터만 사용합니다 (미래 정보 차단)."""
+    """각 예측 시점에는 그 시점까지의 가격·시장 데이터만 사용합니다 (미래 정보 차단).
+
+    checkpoint: 만기 전 체크포인트(예: 5 = 1주)도 채점합니다 — 실전 기록의 '1주 뒤' 평가를 과거로 재현할 때 사용.
+    qs·qs_naive: 5~95% 19개 분위 점수 (실전 성과 페이지와 같은 함수·같은 단순 기준)."""
     p = prices["adj_close"].astype(float).dropna() if "adj_close" in prices else prices["close"].astype(float)
     prices = prices.loc[p.index]
     last_origin = len(p) - 1 - horizon
@@ -113,6 +118,8 @@ def walk_forward(
         pit = float(weights[samples <= y].sum())
         q = fc.mix_terminal_quantiles
         sigma_h = fc.stats.vol_long * math.sqrt(horizon / TRADING_DAYS)
+        q19 = np.log(np.asarray(fc.cp_quantiles[horizon], dtype=float) / s0)
+        extra = _checkpoint_scores(fc, p, i, checkpoint) if checkpoint else {}
         rows.append(
             {
                 "date": date,
@@ -129,6 +136,10 @@ def walk_forward(
                 "in90": q[0.05] <= realized <= q[0.95],
                 "crps": crps_weighted_samples(samples, weights, y),
                 "crps_naive": crps_normal(-0.5 * sigma_h**2, sigma_h, y),
+                "vol_long": fc.stats.vol_long,
+                "qs": quantile_score(LOG_QUANTILES, q19, y),
+                "qs_naive": quantile_score(LOG_QUANTILES, naive_log_quantiles(LOG_QUANTILES, fc.stats.vol_long, horizon), y),
+                **extra,
             }
         )
         if progress:
@@ -157,6 +168,29 @@ def walk_forward(
         "overlapping": step < horizon,
     }
     return BacktestResult(symbol=symbol, horizon=horizon, step=step, records=df, summary=summary)
+
+
+def _checkpoint_scores(fc, p: pd.Series, i: int, day: int) -> dict:
+    """예측 시점 i 의 day 거래일 뒤 체크포인트 분포(5~95% 분위)를 실제 종가와 비교."""
+    if day not in fc.cp_quantiles:
+        raise ValueError(f"체크포인트 {day}거래일은 이 예측에 없습니다 (가능: {sorted(fc.cp_quantiles)})")
+    s0 = fc.s0
+    lv = np.asarray(LOG_QUANTILES, dtype=float)
+    q = np.asarray(fc.cp_quantiles[day], dtype=float) / s0
+    realized = float(p.iloc[i + day]) / s0
+    y = math.log(realized)
+    i05, i25, i75, i95 = (int(np.argmin(np.abs(lv - x))) for x in (0.05, 0.25, 0.75, 0.95))
+    return {
+        "cp_day": day,
+        "cp_date": p.index[i + day],
+        "cp_realized_return": realized - 1,
+        "cp_lo90": q[i05] - 1, "cp_lo50": q[i25] - 1, "cp_hi50": q[i75] - 1, "cp_hi90": q[i95] - 1,
+        "cp_in50": bool(q[i25] <= realized <= q[i75]),
+        "cp_in90": bool(q[i05] <= realized <= q[i95]),
+        "cp_pit": _pit(list(lv), q, realized),
+        "cp_qs": quantile_score(lv, np.log(q), y),
+        "cp_qs_naive": quantile_score(lv, naive_log_quantiles(lv, fc.stats.vol_long, day), y),
+    }
 
 
 def render_backtest(bt: BacktestResult) -> str:

@@ -41,6 +41,7 @@ class MarketContext:
     stress: float                 # −1(안정) ~ +1(공포)
     label: str
     components: dict
+    spy_ret_21d: float | None = None   # SPY 최근 21거래일 수익률 (하락 직후 주의 표시용)
 
     def implied_market_vol(self, horizon_days: int) -> float | None:
         """기간에 맞는 시장 내재변동성(실현 기준으로 보정, 연율)."""
@@ -79,6 +80,29 @@ def stress_label(stress: float) -> str:
     return "안정"
 
 
+# 시장 하락 직후 주의 — 근거: docs/band_study.md (v0.10 백테스트, 20종목, 1개월 예측의 1주 체크포인트).
+# 예측 시점에 알 수 있는 구간 '직전 21거래일 SPY −5% 이하'에서 앞·뒤 절반 모두 1주 50% 적중률이 42% 미만 → 사전 기준의
+# '수정 검토' 대상. 넓히기는 2겹 확인에서 점수 개선이 불분명했고 빗나감이 주로 한쪽으로 치우쳐 있어 모델은 그대로 두고,
+# 그 상태일 때만 사이트에 주의를 표시합니다. 90% 범위는 기준에 걸리지 않았으므로 문구에 넣지 않습니다.
+SELLOFF_RET21 = -0.05
+SELLOFF_STUDY = {"period": "2017~2026", "episodes": 14, "dates": 39, "cov50": 0.35, "base50": 0.49}
+BAND_STUDY_URL = "https://github.com/mingue0425-sys/STk/blob/claude/scenario-stock-forecaster/docs/band_study.md"
+
+
+def selloff_caution(market: MarketContext | None) -> str | None:
+    """시장 하락 직후(직전 21거래일 SPY −5% 이하)면 단기 범위 주의 문구, 아니면 None.
+
+    종목별 데이터 경고(data_warnings)·알림과는 별개인 시장 단위 표시입니다 (종목마다 반복하지 않음)."""
+    r = market.spy_ret_21d if market is not None else None
+    if r is None or not math.isfinite(r) or r > SELLOFF_RET21:
+        return None
+    s = SELLOFF_STUDY
+    return (f"시장 하락 직후 — SPY 최근 21거래일 {r:+.1%}. {s['period']} 백테스트에서 SPY 가 21거래일 새 5% 넘게 내린 직후"
+            f"(하락기 {s['episodes']}번, 예측 시점 {s['dates']}개)에는 1주 뒤 주가가 50% 범위 안에 든 비율이 {s['cov50']:.0%}로 "
+            f"목표(50%)보다 낮았습니다 (그 밖의 시기 {s['base50']:.0%}, 1개월 예측 기준). "
+            "지금은 단기 범위가 실제 움직임보다 좁을 수 있습니다.")
+
+
 def market_context(
     spy: pd.DataFrame | None,
     vix: pd.DataFrame | None = None,
@@ -110,10 +134,11 @@ def market_context(
             ratio = vix_now / vix3m_now
             comps["term"] = float(np.tanh((ratio - 0.92) / 0.06))
 
-    spy_vol = trend = dd = None
+    spy_vol = trend = dd = ret21 = None
     if spy_px is not None and len(spy_px) >= 60:
         year = spy_px.iloc[-TRADING_DAYS:]
         dd = float(year.iloc[-1] / year.max() - 1)
+        ret21 = float(spy_px.iloc[-1] / spy_px.iloc[-22] - 1)
         comps["drawdown"] = float(2 * np.tanh(-dd / 0.08) - 1)
         spy_vol = annualized_vol(log_returns(year))
         trend = analyze(spy_px, "SPY").trend_score
@@ -134,6 +159,7 @@ def market_context(
         stress=stress,
         label=stress_label(stress),
         components=comps,
+        spy_ret_21d=ret21,
     )
 
 

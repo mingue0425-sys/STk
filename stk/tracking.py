@@ -10,18 +10,28 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 
 from . import __version__
+from .analysis import TRADING_DAYS
 from .forecast import LOG_QUANTILES, Forecast
 
 DEFAULT_LOG = Path.home() / ".local" / "share" / "stk" / "forecasts.jsonl"
+MARKET_SYMBOL = "SPY"     # 날짜별 적중률 옆에 보여 줄 시장 지수
+NAIVE_YEARS = 5           # 단순 기준의 변동성: 기준일까지 최근 5년 일간 로그수익률 (백테스트의 기준과 같음)
+# 실전 판정 규칙 — 결과를 보기 전에 정함 (docs/band_study.md). 1주 체크포인트만, 평가 날짜 60일 이상,
+# 날짜별 점수 차이의 Newey–West t (매일 예측한 1주 창은 최대 4거래일 겹침 → 지연 4).
+SKILL_CHECKPOINT = "1주"
+SKILL_MIN_DATES = 60
+SKILL_NW_LAG = 4
 
 
 def log_path(path: str | Path | None = None) -> Path:
@@ -51,6 +61,7 @@ def forecast_record(fc: Forecast) -> dict:
         "regime": (fc.regime.state.names[fc.regime.state.current_regime] if fc.regime is not None else None),
         "regime_prob": (float(fc.regime.state.current.max()) if fc.regime is not None else None),
         "var95": fc.risk.var95 if fc.risk is not None else None,
+        "vol_long": fc.stats.vol_long,   # 단순 기준(기대수익률 0, 5년 변동성) 점수 계산용
         "quantile_levels": list(LOG_QUANTILES),
         "checkpoints": [
             {"label": lbl, "day": d, "date": fc.dates[d].strftime("%Y-%m-%d"), "q": fc.cp_quantiles.get(d, [])}
@@ -96,26 +107,109 @@ def _pit(levels: list[float], qs_ret: np.ndarray, realized: float) -> float:
     return float(np.interp(realized, qs_ret, levels))
 
 
+def quantile_score(levels, q_log, y: float) -> float:
+    """분위 점수 = 2 × 평균 분위 손실(pinball). 5~95% 19개 분위로 근사한 CRPS 이며 낮을수록 좋습니다.
+    q_log·y 는 로그수익률. 모델과 단순 기준을 같은 분위·같은 공식으로 채점해야 비교가 공정합니다."""
+    lv = np.asarray(levels, dtype=float)
+    u = float(y) - np.asarray(q_log, dtype=float)
+    return float(2.0 * np.mean(u * (lv - (u < 0))))
+
+
+def naive_log_quantiles(levels, vol_long: float, days: int) -> np.ndarray:
+    """단순 기준: 기대수익률 0(로그 평균 −½σ²), 장기 변동성의 정규분포 — 그 분위(로그수익률)."""
+    s = float(vol_long) * math.sqrt(max(int(days), 1) / TRADING_DAYS)
+    nd = NormalDist()
+    return np.array([-0.5 * s * s + s * nd.inv_cdf(float(t)) for t in levels])
+
+
+def naive_vol(series: pd.Series, as_of) -> float | None:
+    """as_of 까지 최근 5년 일간 로그수익률의 연율 변동성. 3년치가 안 되면 None (기준이 달라지므로 채점 안 함)."""
+    h = series.loc[:pd.Timestamp(as_of)]
+    r = np.log(h).diff().dropna().iloc[-NAIVE_YEARS * TRADING_DAYS:]
+    if len(r) < 3 * TRADING_DAYS:
+        return None
+    v = float(r.std(ddof=1) * math.sqrt(TRADING_DAYS))
+    return v if math.isfinite(v) and v > 0 else None
+
+
+def newey_west_t(x: np.ndarray, lag: int) -> float:
+    """평균이 0 인지에 대한 t 값 (자기상관을 Newey–West 로 보정). 표본이 너무 적으면 nan."""
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    if n < max(lag + 2, 3):
+        return float("nan")
+    d = x - x.mean()
+    var = float(d @ d) / n
+    for k in range(1, lag + 1):
+        var += 2.0 * (1.0 - k / (lag + 1)) * float(d[k:] @ d[:-k]) / n
+    if var <= 0:
+        return float("nan")
+    return float(x.mean() / math.sqrt(var / n))
+
+
+def skill_of(g: pd.DataFrame) -> float:
+    """1 − 모델 점수 / 단순 기준 점수 (양수 = 모델이 나음). 둘 다 있는 행만."""
+    if g is None or g.empty or "qs" not in g:
+        return float("nan")
+    ok = g[["qs", "qs_naive"]].dropna()
+    den = float(ok["qs_naive"].sum())
+    return 1.0 - float(ok["qs"].sum()) / den if len(ok) and den > 0 else float("nan")
+
+
+def skill_verdict(ev: pd.DataFrame) -> dict:
+    """실전 판정 (사전 규칙): 1주 체크포인트, 평가 날짜 60일 이상일 때만 Newey–West t 로 판단."""
+    out = {"checkpoint": SKILL_CHECKPOINT, "min_dates": SKILL_MIN_DATES, "skill": float("nan"), "dates": 0,
+           "n": 0, "t": float("nan"), "verdict": "none", "label": "평가 대기"}
+    if ev is None or ev.empty or "qs" not in ev:
+        return out
+    g = unique_evaluations(ev)
+    g = g[(g["checkpoint"] == SKILL_CHECKPOINT)].dropna(subset=["qs", "qs_naive"])
+    if g.empty:
+        return out
+    per_date = (g["qs_naive"] - g["qs"]).groupby(g["date"]).mean().sort_index()
+    out.update(skill=skill_of(g), dates=int(len(per_date)), n=int(len(g)))
+    if len(per_date) < SKILL_MIN_DATES:
+        out.update(verdict="wait", label=f"판단 보류 (평가 날짜 {len(per_date)}/{SKILL_MIN_DATES}일)")
+        return out
+    t = newey_west_t(per_date.to_numpy(), SKILL_NW_LAG)
+    out["t"] = t
+    if t == t and t >= 2:
+        out.update(verdict="better", label=f"단순 기준보다 나음 (t={t:.1f})")
+    elif t == t and t <= -2:
+        out.update(verdict="worse", label=f"단순 기준보다 못함 (t={t:.1f})")
+    else:
+        out.update(verdict="unclear", label=f"차이 불분명 (t={t:.1f})")
+    return out
+
+
 @dataclass
 class TrackResult:
     evaluations: pd.DataFrame   # 체크포인트 평가 행
     pending: pd.DataFrame       # 아직 날짜가 오지 않은 기록
     summary: dict
     prices: dict = field(default_factory=dict)   # 종목 → 실제 수정주가 (차트용)
+    market: pd.Series | None = None              # 시장 지수(SPY) 수정주가 — 날짜별 적중률 옆 비교용 (실패하면 None)
 
 
-def evaluate(records: list[dict], price_loader) -> TrackResult:
-    """price_loader(symbol) → 수정주가 DataFrame/Series (현재 시점 기준)."""
+def _load_series(price_loader, sym: str) -> pd.Series | None:
+    try:
+        px = price_loader(sym)
+        s = (px["adj_close"] if hasattr(px, "columns") else px).astype(float).dropna()
+        return s if len(s) else None
+    except Exception:  # noqa: BLE001 - 데이터 실패는 해당 종목만 건너뜀
+        return None
+
+
+def evaluate(records: list[dict], price_loader, market_symbol: str | None = MARKET_SYMBOL) -> TrackResult:
+    """price_loader(symbol) → 수정주가 DataFrame/Series (현재 시점 기준).
+    market_symbol: 날짜별 적중률 옆에 보여 줄 시장 지수 (불러오지 못하면 그 열만 빠짐)."""
     rows, pending = [], []
     cache: dict[str, pd.Series | None] = {}
+    vols: dict[tuple[str, str], float | None] = {}
     for rec in records:
         sym = rec["symbol"]
         if sym not in cache:
-            try:
-                px = price_loader(sym)
-                cache[sym] = (px["adj_close"] if hasattr(px, "columns") else px).astype(float).dropna()
-            except Exception:  # noqa: BLE001 - 데이터 실패는 해당 종목만 건너뜀
-                cache[sym] = None
+            cache[sym] = _load_series(price_loader, sym)
         series = cache[sym]
         if series is None or series.empty:
             continue
@@ -126,6 +220,12 @@ def evaluate(records: list[dict], price_loader) -> TrackResult:
         base_price = float(base.iloc[-1])
         last_date = series.index[-1]
         levels = rec.get("quantile_levels", list(LOG_QUANTILES))
+        vol = rec.get("vol_long")
+        if not (isinstance(vol, (int, float)) and math.isfinite(vol) and vol > 0):
+            key = (sym, rec["as_of"])
+            if key not in vols:
+                vols[key] = naive_vol(series, as_of)
+            vol = vols[key]
         for cp in rec["checkpoints"]:
             cp_date = pd.Timestamp(cp["date"])
             if cp_date > last_date or not cp.get("q"):
@@ -138,6 +238,10 @@ def evaluate(records: list[dict], price_loader) -> TrackResult:
             i05, i25, i75, i95 = (int(np.argmin(np.abs(lv - x))) for x in (0.05, 0.25, 0.75, 0.95))
             i50 = int(np.argmin(np.abs(lv - 0.5)))
             final = cp["day"] == rec["horizon"]
+            y = math.log(realized)
+            qs = quantile_score(lv, np.log(q), y) if np.all(q > 0) else float("nan")
+            qs_naive = (quantile_score(lv, naive_log_quantiles(lv, vol, cp["day"]), y)
+                        if vol is not None and qs == qs else float("nan"))
             rows.append({
                 "symbol": sym,
                 "as_of": rec["as_of"],
@@ -155,10 +259,13 @@ def evaluate(records: list[dict], price_loader) -> TrackResult:
                 "pit": _pit(levels, q, realized),
                 "prob_up": rec.get("prob_up") if final else None,
                 "hit": (bool((rec["prob_up"] > 0.5) == (realized > 1)) if final and rec.get("prob_up") != 0.5 else None),
+                "qs": qs,
+                "qs_naive": qs_naive,
             })
     ev = pd.DataFrame(rows)
     pend = pd.DataFrame(pending)
     summary = {"records": len(records), "evaluated": int(len(ev)), "pending": int(len(pend))}
+    market = None
     if len(ev):
         finals = ev[ev["final"]]
         uniq = unique_evaluations(ev)
@@ -170,8 +277,12 @@ def evaluate(records: list[dict], price_loader) -> TrackResult:
             "final_n": int(len(finals)),
             "target_dates": int(ev["date"].nunique()),
             "hit_rate": float(finals["hit"].dropna().mean()) if finals["hit"].notna().any() else float("nan"),
+            "skill": skill_of(uniq),
+            "skill_check": skill_verdict(ev),
         })
-    return TrackResult(ev, pend, summary, {k: v for k, v in cache.items() if v is not None})
+        if market_symbol:
+            market = cache.get(market_symbol) if market_symbol in cache else _load_series(price_loader, market_symbol)
+    return TrackResult(ev, pend, summary, {k: v for k, v in cache.items() if v is not None}, market)
 
 
 def unique_evaluations(ev: pd.DataFrame) -> pd.DataFrame:
@@ -193,10 +304,54 @@ def breakdown(ev: pd.DataFrame) -> pd.DataFrame:
         rows.append({
             "horizon": int(h), "checkpoint": day_label, "n": int(len(g)), "dates": int(g["date"].nunique()),
             "cov50": float(g["in50"].mean()), "cov90": float(g["in90"].mean()), "pit": float(g["pit"].mean()),
+            "skill": skill_of(g),
             "hit": float(hits.astype(float).mean()) if len(hits) else float("nan"),
             "_order": float(g["date"].map(pd.Timestamp).sub(g["as_of"].map(pd.Timestamp)).dt.days.median()),
         })
     return pd.DataFrame(rows).sort_values(["horizon", "_order"]).drop(columns="_order").reset_index(drop=True)
+
+
+def market_return(market: pd.Series | None, start, end) -> float:
+    """시장 지수의 start → end 수익률 (각 날짜 이전 마지막 종가 기준). 데이터가 4일 넘게 비면 nan."""
+    if market is None or len(market) == 0:
+        return float("nan")
+    a, b = pd.Timestamp(start), pd.Timestamp(end)
+    pa, pb = market.loc[:a], market.loc[:b]
+    if pa.empty or pb.empty or (a - pa.index[-1]).days > 4 or (b - pb.index[-1]).days > 4:
+        return float("nan")
+    return float(pb.iloc[-1] / pa.iloc[-1] - 1)
+
+
+def by_date(ev: pd.DataFrame, market: pd.Series | None = None) -> pd.DataFrame:
+    """평가 날짜(체크포인트·기준일·날짜)별로 묶은 적중 현황. 같은 날 종목들은 시장과 함께 움직이므로
+    실질 표본은 날짜 수에 가깝습니다. below/low/in50/high/above = 90% 아래 · 90~50% 사이(아래) · 50% 안 ·
+    50~90% 사이(위) · 90% 위 건수, market = 같은 기간 시장 지수 수익률."""
+    cols = ["checkpoint", "as_of", "date", "n", "in50", "in90", "cov50", "cov90", "pit",
+            "below", "low", "high", "above", "skill", "market"]
+    if ev is None or ev.empty:
+        return pd.DataFrame(columns=cols)
+    g = unique_evaluations(ev).copy()
+    r = g["realized_return"]
+    g["_below"] = r < g["lo90"]
+    g["_low"] = (r >= g["lo90"]) & (r < g["lo50"])
+    g["_high"] = (r > g["hi50"]) & (r <= g["hi90"])
+    g["_above"] = r > g["hi90"]
+    if "qs" in g:
+        ok = g["qs"].notna() & g["qs_naive"].notna()
+        g["_qs"], g["_qn"] = g["qs"].where(ok, 0.0), g["qs_naive"].where(ok, 0.0)
+    else:
+        g["_qs"] = g["_qn"] = 0.0
+    out = g.groupby(["checkpoint", "as_of", "date"], sort=False).agg(
+        n=("in50", "size"), in50=("in50", "sum"), in90=("in90", "sum"), pit=("pit", "mean"),
+        below=("_below", "sum"), low=("_low", "sum"), high=("_high", "sum"), above=("_above", "sum"),
+        _qs=("_qs", "sum"), _qn=("_qn", "sum")).reset_index()
+    for c in ("n", "in50", "in90", "below", "low", "high", "above"):
+        out[c] = out[c].astype(int)
+    out["cov50"] = out["in50"] / out["n"]
+    out["cov90"] = out["in90"] / out["n"]
+    out["skill"] = np.where(out["_qn"] > 0, 1.0 - out["_qs"] / out["_qn"].where(out["_qn"] > 0, 1.0), np.nan)
+    out["market"] = [market_return(market, a, d) for a, d in zip(out["as_of"], out["date"])]
+    return out[cols].sort_values(["date", "checkpoint"], kind="stable").reset_index(drop=True)
 
 
 def by_symbol(ev: pd.DataFrame) -> pd.DataFrame:
@@ -229,6 +384,9 @@ def render_track(result: TrackResult, log_file: Path) -> str:
         ["평균 PIT", f"{s['mean_pit']:.2f}", "0.50"],
         ["방향 적중률 (만기 도달분)", pct(s["hit_rate"], False) if s["final_n"] else "-", f"{s['final_n']}건"],
     ]
+    sc = s.get("skill_check") or {}
+    if sc.get("n"):
+        rows.append([f"단순 기준 대비 ({sc['checkpoint']} 분위 점수)", pct(sc["skill"]), f"> 0% · {sc['label']}"])
     out.append(_indent(table(["지표", "결과", "이상적 값 / 표본"], rows)))
     out.append(f"  서로 다른 평가 날짜 {s.get('target_dates', 0)}개 — 같은 날 여러 종목·기간을 함께 평가하므로 실질 표본은 이보다 작습니다.")
     out.append("")
@@ -239,6 +397,15 @@ def render_track(result: TrackResult, log_file: Path) -> str:
         out.append("  예측 기간 × 체크포인트별")
         out.append(_indent(table(["예측 기간", "체크포인트", "건수", "날짜 수", "50% 적중", "90% 적중", "평균 PIT", "방향 적중"], rows,
                                  ["right", "left", "right", "right", "right", "right", "right", "right"])))
+        out.append("")
+    bdt = by_date(result.evaluations, result.market)
+    if len(bdt):
+        rows = [[r.checkpoint, f"{r.as_of} → {r.date}", str(r.n), pct(r.cov50, False, 0), pct(r.cov90, False, 0),
+                 str(r.below), str(r.above), pct(r.market) if r.market == r.market else "-"] for r in bdt.tail(15).itertuples()]
+        out.append("  날짜별 (최근 15개)")
+        out.append(_indent(table(["체크포인트", "기준일 → 평가 날짜", "종목 수", "50% 적중", "90% 적중", "90% 아래", "90% 위", "SPY"], rows,
+                                 ["left", "left", "right", "right", "right", "right", "right", "right"])))
+        out.append("  같은 날 평가한 종목들은 시장과 함께 움직이므로, 빗나감은 시장이 크게 움직인 날에 같은 방향으로 몰립니다.")
         out.append("")
     ev = result.evaluations.sort_values(["as_of", "symbol", "horizon", "date"]).tail(30)
     rows = [

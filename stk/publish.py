@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import re
 import traceback
 from dataclasses import dataclass, field
@@ -28,6 +29,8 @@ from pathlib import Path
 
 from .forecast import horizon_label
 from .html_report import CSS as REPORT_CSS
+from .html_report import market_caution_html
+from .market import selloff_caution
 from .report import DISCLAIMER, pct
 from .symbol_page import write_symbol_pages
 from .track_page import render_track_page
@@ -97,6 +100,37 @@ def build_alerts(runs: list[HorizonRun]) -> list[str]:
     return alerts
 
 
+def _num(v, digits: int = 4):
+    """JSON 용 숫자 (nan·inf → null — 표준 JSON 은 NaN 을 허용하지 않음)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(f, digits) if math.isfinite(f) else None
+
+
+def _track_status(track: TrackResult | None) -> dict | None:
+    """latest.json 의 실전 성과 요약 (점검용)."""
+    if track is None or not track.summary.get("evaluated"):
+        return None
+    s = track.summary
+    sc = s.get("skill_check") or {}
+    return {
+        "dates": s.get("target_dates"), "unique": s.get("unique"),
+        "coverage50": _num(s.get("coverage50")), "coverage90": _num(s.get("coverage90")), "mean_pit": _num(s.get("mean_pit")),
+        "skill_1w": _num(sc.get("skill")), "skill_dates": sc.get("dates"), "skill_t": _num(sc.get("t"), 2),
+        "skill_verdict": sc.get("verdict"),
+    }
+
+
+def _market_status(market) -> dict | None:
+    """latest.json 의 시장 상태 (점검용): 최근 21거래일 SPY 수익률과 하락 직후 주의 표시 여부."""
+    if market is None:
+        return None
+    return {"as_of": f"{market.as_of:%Y-%m-%d}", "stress": _num(market.stress, 3), "vix": _num(market.vix, 2),
+            "spy_ret_21d": _num(market.spy_ret_21d), "selloff_caution": selloff_caution(market) is not None}
+
+
 def _landing(runs: list[HorizonRun], track: TrackResult | None, per_h: dict[int, TrackResult], generated: datetime) -> str:
     e = html.escape
     ok_all = [it for r in runs for it in r.ok]
@@ -135,6 +169,10 @@ def _landing(runs: list[HorizonRun], track: TrackResult | None, per_h: dict[int,
                          f"90% 구간 적중 {pct(s['coverage90'], False, 0)} (목표 90%) · 평균 PIT {s['mean_pit']:.2f}"
                          + (f" · 만기 방향 적중 {pct(s['hit_rate'], False, 0)} ({s['final_n']}건)" if s.get("final_n") else "")
                          + f" · 서로 다른 평가 날짜 {s.get('target_dates', 0)}일</p>")
+            sc = s.get("skill_check") or {}
+            if sc.get("n") and sc.get("skill") == sc.get("skill"):
+                track_txt += (f"<p>단순 기준(랜덤워크) 대비 1주 범위 점수 {pct(sc['skill'])} — {e(sc.get('label', ''))}. "
+                              "날짜별로 보면 빗나간 종목은 시장이 크게 움직인 주에 같은 방향으로 몰립니다.</p>")
         else:
             track_txt = f"<p>기록 {s['records']}건 · 평가 대기 {s['pending']}개 — 체크포인트 날짜가 지나면 실제 주가와 비교한 적중률이 쌓입니다.</p>"
     return f"""<!doctype html>
@@ -151,6 +189,7 @@ def _landing(runs: list[HorizonRun], track: TrackResult | None, per_h: dict[int,
   <h1>관심종목 흐름 예측 <span class="h-sub">시나리오 + 국면 앙상블</span></h1>
   <p class="meta">{meta}</p>
 </header>
+{market_caution_html(market)}
 <div class="hgrid">{''.join(cards)}</div>
 <p class="note" style="margin:0 0 16px">읽는 법: 이 모델의 강점은 <b>움직일 범위</b>(50%·90% 구간)이고, 오를지 내릴지 <b>방향</b>은 아닙니다.
 2017~2026년 20종목 1개월 백테스트에서 구간은 실제와 잘 맞았지만(50% 구간 49%, 90% 구간 90%),
@@ -350,6 +389,8 @@ def publish_site(
     per_h = {r.horizon: guarded(f"{r.code} 실전 성과", lambda r=r: _track_for(records, r.horizon, loader)) for r in runs}
     nav = [(horizon_label(r.horizon), f"../{r.code}/index.html", False) for r in runs]
     md_parts = []
+    first_ok = next((it for r in runs for it in r.ok), None)
+    caution = selloff_caution(first_ok.forecast.market) if first_ok is not None else None
     for run in runs:
         if not run.ok:
             continue
@@ -363,6 +404,8 @@ def publish_site(
         (out / "summary.json").write_text(summary_json(run.items), encoding="utf-8")
         body = md.split("\n", 1)[1] if "\n" in md else md
         body = body.replace(f"_{DISCLAIMER}_", "").rstrip()
+        if caution:   # 시장 단위 주의는 README 맨 위에 한 번만
+            body = body.replace(f"\n\n> ⚠ {caution}", "")
         md_parts.append(f"## {horizon_label(run.horizon)} 전망 ({run.horizon}거래일) — [대시보드](latest/{run.code}/index.html)\n"
                         + _prefix_links(body, f"latest/{run.code}/"))
 
@@ -374,7 +417,7 @@ def publish_site(
         guarded("실전 성과 페이지", lambda: (site / "track.html").write_text(render_track_page(track, generated, symbol_href="symbols/{sym}.html"), encoding="utf-8"))
     news_info, news_status = _collect_news(news_fetcher, symbols, site / "data" / "news.jsonl")
     guarded("종목별 기록 페이지", lambda: write_symbol_pages(site, records, track, symbols, generated, news_info))
-    readme = "# 관심종목 흐름 예측\n\n" + "\n\n".join(md_parts)
+    readme = "# 관심종목 흐름 예측\n\n" + (f"> ⚠ {caution}\n\n" if caution else "") + "\n\n".join(md_parts)
     if alerts:
         readme += "\n\n## 알림\n\n" + "\n".join(f"- {a}" for a in alerts)
     readme += f"\n\n---\n첫 화면: [index.html](index.html) · 지난 요약: [history/](history/) · 예측 기록: [data/forecasts.jsonl](data/forecasts.jsonl)\n\n_{DISCLAIMER}_\n"
@@ -392,6 +435,8 @@ def publish_site(
         "render_errors": render_errors,
         "news": news_status,
         "alerts": len(alerts),
+        "track": _track_status(track),
+        "market": _market_status(first_ok.forecast.market if first_ok is not None else None),
     }
     (site / "data" / "latest.json").write_text(json.dumps(status, ensure_ascii=False, indent=1), encoding="utf-8")
     alert_file = site / "alerts.md"

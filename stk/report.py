@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from .forecast import Forecast
+from .market import selloff_caution
 from .narrative import narrative
 
 DISCLAIMER = (
@@ -190,6 +191,8 @@ def render_text(fc: Forecast) -> str:
     out.append(f"모델: {model_text(fc)}")
     for wmsg in fc.data_warnings:
         out.append(f"⚠ 데이터 점검: {wmsg}")
+    if (caution := selloff_caution(fc.market)):
+        out.append(f"⚠ {caution}")
     for ev in fc.events:
         out.append(f"이벤트: {ev.label()}")
     if fc.next_earnings and not fc.auto_events and fc.earnings is not None:
@@ -428,6 +431,7 @@ def render_markdown(fc: Forecast, chart_name: str | None = None) -> str:
         f"- 예측기간: {fc.horizon}거래일 (~{fc.dates[-1]:%Y-%m-%d}) / 시뮬레이션 {fc.n_paths:,}회 × {len(fc.scenarios)}개 시나리오\n"
         f"- 모델: {model_text(fc)}"
         + "".join(f"\n- ⚠ 데이터 점검: {wmsg}" for wmsg in fc.data_warnings)
+        + (f"\n- ⚠ {caution}" if (caution := selloff_caution(fc.market)) else "")
     )
     for ev in fc.events:
         md.append(f"- 이벤트: {ev.label()}")
