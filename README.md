@@ -125,6 +125,14 @@ python -m stk track --csv-out eval.csv
 실질 표본 크기에 가깝습니다. 공개 사이트의 **실전 성과 페이지(`track.html`)** 는 이 표와 함께 PIT 분포 그래프,
 종목별 '그날 예측한 1주 뒤 범위 vs 실제 주가' 차트를 보여 줍니다.
 
+- **단순 기준 대비 점수**: 평가마다 '기대수익률 0, 직전 5년 변동성'의 정규분포(랜덤워크)를 모델과 같은 5~95% 19개 분위·같은
+  점수(분위 점수 — CRPS 근사, 낮을수록 좋음)로 채점해 `1 − 모델 점수 / 기준 점수` 를 보여 줍니다 (양수 = 모델이 나음).
+  판정은 **결과를 보기 전에 정한 규칙**으로만 합니다: 1주 체크포인트, 서로 다른 평가 날짜 60일 이상, 날짜별 점수 차이의
+  Newey–West t(지연 4일)가 2 이상이면 '단순 기준보다 나음', −2 이하면 '못함', 그 사이는 '차이 불분명'. 60일 전에는 '판단 보류'.
+- **날짜별 — 어디에 떨어졌나**: 같은 날 평가한 종목들을 막대 하나로 묶어 90% 범위 아래 · 50~90% 사이 · 50% 안 · 50~90% 사이 ·
+  90% 범위 위에 몇 종목씩 떨어졌는지와 같은 기간 SPY 수익률을 나란히 보여 줍니다 (표로 보기 포함). 빗나간 종목은 시장이 크게
+  움직인 주에 같은 방향으로 몰리므로, 적중률은 하루가 아니라 여러 주에 걸쳐 봐야 합니다.
+
 > 매일(또는 매주) `watch` 를 자동 실행해 두면 기록이 쌓여 실전 적중률을 확인할 수 있습니다.
 > 가장 쉬운 방법은 아래 GitHub Actions 자동 실행이고, 내 PC에서는 crontab 으로도 됩니다:
 > `30 7 * * 2-6 cd ~/STk && python -m stk watch --file watchlist.txt`
@@ -175,9 +183,10 @@ latest/1m/, latest/6m/ 기간별 대시보드(index.html) · 종목별 리포트
 history/YYYY-MM-DD.md  날짜별 요약 기록 (파일 이름 = 데이터 기준일)
 symbols/<종목>.html    종목별 예측 변화 기록: 상승확률 추이 · 지난 예측 vs 실제 · 날짜별 판정/국면 (symbols/index.html 목록)
 data/news.jsonl        처음 본 관련 뉴스 헤드라인 누적 (제목·링크·시각만, 나중에 뉴스 예측력 검증용)
-track.html             실전 성과 상세: 기간×체크포인트별 적중률 · PIT 분포 · 종목별 예측 범위 vs 실제 주가 차트
+track.html             실전 성과 상세: 단순 기준 대비 점수 · 날짜별 적중(SPY 와 함께) · 기간×체크포인트별 적중률 · PIT 분포 · 종목별 차트
 data/forecasts.jsonl   누적 예측 기록 → 날짜가 지나면 자동으로 실제 주가와 비교 (실전 성과)
-data/latest.json       이번 실행 상태: 기준일 · 기간별 성공 종목 수 · 오류 · 데이터 경고 · meta 로 보정한 종목 · 페이지 생성 실패 (점검용)
+data/latest.json       이번 실행 상태: 기준일 · 기간별 성공 종목 수 · 오류 · 데이터 경고 · meta 로 보정한 종목 · 페이지 생성 실패 ·
+                       실전 성과 요약(track) · 시장 상태(market: SPY 21거래일 수익률, 하락 직후 주의 여부) (점검용)
 alerts.md              흐름 변화·불안 국면 진입·데이터 경고가 있을 때만 생성
 ```
 
@@ -421,8 +430,9 @@ AAPL, MSFT, JPM, XOM, KO, TSLA, NVDA, AMZN, PFE, INTC — 최근 5년, 21거래�
 ```
 stk/
   data.py         시세 수집(Yahoo Finance), 캐시, CSV 로드, 무위험이자율
+  nyse.py         NYSE 거래일 달력(정규 휴장일) — 예측 날짜 · 일봉 보정 · 데이터 지연 경고
   analysis.py     변동성·추세·모멘텀·베타·꼬리 두께·추세 점수·이벤트 충격 크기
-  market.py       시장 환경: VIX/VIX3M/SPY → 스트레스 점수, 선행 변동성
+  market.py       시장 환경: VIX/VIX3M/SPY → 스트레스 점수, 선행 변동성, 하락 직후 주의
   scenarios.py    시나리오 정의/보정/확률 배정 (기본 시나리오 포함)
   simulation.py   시나리오 몬테카를로 (국면 전환, 변동성 회귀, t-분포, 점프, 이벤트)
   regime.py       가우시안 HMM (Baum-Welch), 현재 국면, 국면 전환 몬테카를로
@@ -433,10 +443,10 @@ stk/
   backtest.py     워크포워드 백테스트 (구간 적중률, PIT, Brier, CRPS), 설정 비교
   watch.py        관심종목 병렬 예측 + 대시보드 HTML
   publish.py      여러 예측 기간 사이트(첫 화면·기간별 대시보드·README·history·알림) 생성
-  tracking.py     예측 기록(JSONL)과 실전 성과 추적
+  tracking.py     예측 기록(JSONL)과 실전 성과 추적 · 분위 점수 · 단순 기준 · 사전 판정 규칙
   symbol_page.py  종목별 예측 변화 기록 페이지(symbols/)
   news.py         관련 뉴스(Yahoo RSS)·SEC 공시 수집, 헤드라인 누적
-  track_page.py   실전 성과 페이지(track.html): 적중률 표 · PIT 분포 · 종목별 예측 vs 실제 차트
+  track_page.py   실전 성과 페이지(track.html): 적중률 표 · 단순 기준 대비 점수 · 날짜별 적중(SPY) · PIT 분포 · 종목별 차트
   earnings.py     실적 발표일 추정 (가격·거래량 패턴)
   sector.py       섹터 ETF 판별 · 위험 분해 · 상대 강도
   narrative.py    한국어 요약 해설
