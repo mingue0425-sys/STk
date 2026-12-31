@@ -393,10 +393,10 @@ def render_track(result: TrackResult, log_file: Path) -> str:
     bd = breakdown(result.evaluations)
     if len(bd):
         rows = [[f"{r.horizon}일", r.checkpoint, str(r.n), str(r.dates), pct(r.cov50, False), pct(r.cov90, False),
-                 f"{r.pit:.2f}", pct(r.hit, False) if r.hit == r.hit else "-"] for r in bd.itertuples()]
+                 f"{r.pit:.2f}", pct(r.skill), pct(r.hit, False) if r.hit == r.hit else "-"] for r in bd.itertuples()]
         out.append("  예측 기간 × 체크포인트별")
-        out.append(_indent(table(["예측 기간", "체크포인트", "건수", "날짜 수", "50% 적중", "90% 적중", "평균 PIT", "방향 적중"], rows,
-                                 ["right", "left", "right", "right", "right", "right", "right", "right"])))
+        out.append(_indent(table(["예측 기간", "체크포인트", "건수", "날짜 수", "50% 적중", "90% 적중", "평균 PIT", "기준 대비", "방향 적중"],
+                                 rows, ["right", "left", "right", "right", "right", "right", "right", "right", "right"])))
         out.append("")
     bdt = by_date(result.evaluations, result.market)
     if len(bdt):
