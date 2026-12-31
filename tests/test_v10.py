@@ -279,7 +279,8 @@ def test_selloff_caution_threshold_and_wording():
     msg = selloff_caution(_selloff_market(-0.0688))
     assert msg is not None and selloff_caution(_selloff_market(-0.05)) is not None
     assert "-6.9%" in msg and "1주" in msg and "50% 범위" in msg and "1개월 예측" in msg
-    assert f"하락기 {SELLOFF_STUDY['episodes']}번" in msg and f"예측 시점 {SELLOFF_STUDY['dates']}개" in msg
+    assert f"하락기 {SELLOFF_STUDY['episodes']}번" in msg and f"해당 거래일 {SELLOFF_STUDY['days']}일" in msg
+    assert "39%" in msg and "그 밖의 시기 50%" in msg and "벗어날 가능성" in msg
     # 사전 기준에 걸린 것은 50% 범위뿐 — 90% 범위·방향(반등)은 말하지 않음
     assert "90%" not in msg and "반등" not in msg and "오를" not in msg
 
@@ -321,3 +322,13 @@ def test_selloff_caution_on_pages_but_not_in_alerts_or_data_warnings(tmp_path, m
                      lambda s: data[s], jobs=1)
     assert "시장 하락 직후" not in (site / "index.html").read_text(encoding="utf-8")
     assert json.loads((site / "data" / "latest.json").read_text(encoding="utf-8"))["market"]["selloff_caution"] is False
+
+
+def test_band_study_doc_exists_for_public_links():
+    """첫 화면 주의 문구의 '근거'·실전 성과 페이지의 '점검 문서' 링크가 가리키는 문서 (기본 브랜치에 있어야 함)."""
+    from stk.market import BAND_STUDY_URL
+
+    root = Path(__file__).resolve().parents[1]
+    assert BAND_STUDY_URL.endswith("/docs/band_study.md")
+    doc = (root / "docs" / "band_study.md").read_text(encoding="utf-8")
+    assert "결과를 보기 전에 정한 기준" in doc and "직전 21일 SPY ≤ −5%" in doc
