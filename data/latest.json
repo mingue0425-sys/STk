@@ -1,6 +1,6 @@
 {
- "as_of": "2026-12-30",
- "generated": "2026-12-31T02:49:43",
+ "as_of": "2026-12-31",
+ "generated": "2027-01-01T02:50:36",
  "horizons": {
   "1m": {
    "ok": 20,
@@ -17,10 +17,28 @@
  "render_errors": [],
  "news": {
   "symbols_with_news": 20,
-  "headlines": 374,
-  "new_archived": 295,
+  "headlines": 386,
+  "new_archived": 281,
   "filings": 0,
   "errors": 0
  },
- "alerts": 0
+ "alerts": 0,
+ "track": {
+  "dates": 35,
+  "unique": 1058,
+  "coverage50": 0.4972,
+  "coverage90": 0.9045,
+  "mean_pit": 0.4646,
+  "skill_1w": 0.0061,
+  "skill_dates": 34,
+  "skill_t": null,
+  "skill_verdict": "wait"
+ },
+ "market": {
+  "as_of": "2026-12-31",
+  "stress": -0.048,
+  "vix": 17.69,
+  "spy_ret_21d": -0.018,
+  "selloff_caution": false
+ }
 }
